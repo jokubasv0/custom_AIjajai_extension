@@ -445,6 +445,7 @@
 
       const beforeText = stripLabels(textOf(article));
       const before = beforeText.length;
+      const pressed = state.pressed || (state.pressed = new WeakSet());
       for (const t of targets) pressed.add(t.target);
       let last = targets[0];
       let how = "";
