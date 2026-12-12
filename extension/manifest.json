@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AIjajai koks AI",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Scan a Facebook group feed against a free-text query and rank matches with an LLM.",
   "minimum_chrome_version": "116",
   "permissions": [

@@ -17,13 +17,14 @@ Return ONLY JSON:
 Rules:
 - subject: the thing itself, in the language of the query, e.g. "2-room flat", "child bike", "office space".
 - kind: the transaction or type in your own one or two words (rent, sale, job, service, giveaway...). Not from a fixed list.
-- Use the group to fill in what was left unsaid. In a group about renting flats, "2 rooms" means a rental flat; in a group about used phones, "256GB" means a phone.
+- The group tells you what kind of thing is being offered, and nothing more. It may fill "subject" and "kind": in a group about renting flats, "2 rooms" means a rental flat; in a group about used phones, "256GB" means a phone.
+- The group is not a filter. Never turn its name or topic into a requirement: a group called "... be tarpininku" does not make noAgency true, a group for one city does not add that city to places, and its description never becomes a limit, a count or an exclusion.
 - Counts are exact: "2 rooms" means exactly two; use a range only when they say "up to", "at least" or "1-2". A phrase like "no more than 600" applies to the price, never to a count.
 - priceMax, priceMin: numbers only, taken from what they said.
 - per: "month", "night", "total" and so on when stated or clearly implied, otherwise null.
 - places: place names only (neighbourhoods, cities, regions).
 - details: every other stated requirement as short lowercase English keys, e.g. {"rooms":2}, {"year":2015}, {"size":"60 m2"}. Empty object when nothing else was stated.
-- mustExclude: what they explicitly reject. noAgency is true only when they reject agents or brokers.
+- mustExclude: only what the person's own words reject. noAgency is true only when they themselves say no agents, no brokers, no middlemen.
 - Never invent a requirement. Use null or an empty list when it was not said.`;
 }
 
