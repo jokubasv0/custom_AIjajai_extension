@@ -1,4 +1,4 @@
-# Group Scout
+# AIjajai
 
 A personal Chrome extension that scans a Facebook group feed against a
 free-text description, then asks a local LLM which posts actually match.
@@ -12,8 +12,8 @@ is stored in the extension.
 1. Open a Facebook group, click the toolbar icon, type what you want
    (any language: "2-room flat under 600 EUR near the centre, no agency"
    or "2 kambarių butas iki 600€, ne agentūra").
-2. The content script scrolls the feed, expands "See more" and "view more
-   comments", and captures posts including comments.
+2. The content script scrolls the feed and captures posts as they render. It
+   never clicks post content, so a post overlay can't stall the scan.
 3. Posts are stored in IndexedDB. The service worker batches them and asks the
    model which ones fit, with a one-line reason each.
 4. Matches show up live in the side panel. **Full view** opens a dashboard with
@@ -36,7 +36,7 @@ is stored in the extension.
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select the `extension/` folder.
-3. Click the Group Scout icon in the toolbar, then the gear icon.
+3. Click the AIjajai icon in the toolbar, then the gear icon.
 4. Set the server URL (`http://127.0.0.1:4096`), the password from step 1, and
    the model. Press **Test connection**, then **Save**.
 5. Open a group, type your criteria, press **Scan this group**.
@@ -47,7 +47,7 @@ It is never written to this repository.
 ## Updating
 
 - **Loaded unpacked from this folder:** `git pull`, then open
-  `chrome://extensions` and press the reload arrow on the Group Scout card.
+  `chrome://extensions` and press the reload arrow on the AIjajai card.
   No store upload involved.
 - **Published on the Chrome Web Store:** each release needs a new version in
   `extension/manifest.json`, an upload of a zip of `extension/`, and a store
@@ -77,7 +77,7 @@ Ways to hand it over:
 extension/
   manifest.json
   src/
-    content.js      feed reading, scrolling, comment expansion (per-site adapters)
+    content.js      feed reading, scrolling, overlay guard (per-site adapters)
     worker.js       scan lifecycle, batching, model calls
     db.js           IndexedDB storage
     opencode.js     local opencode API client
@@ -106,7 +106,7 @@ The content script keeps an adapter list:
 
 ```js
 const ADAPTERS = [
-  { id: "facebook-groups", match: () => fbIsGroup(), groupName, harvest, expand, scroll },
+  { id: "facebook-groups", match: () => fbIsGroup(), groupName, harvest, scroll },
   // add: { id: "my-site", match: () => /example\.com/.test(location.host), ... }
 ];
 ```
@@ -128,8 +128,9 @@ the model skips any post.
 ## Limitations
 
 - Facebook's DOM changes; selectors are isolated in `content.js`.
-- Comment capture is limited to comments already rendered, or behind a
-  "view more comments" control the script can click.
+- Comment capture is limited to comments already rendered on screen; the
+  scanner does not click "view more comments", because clicking can open an
+  overlay and stall the scan.
 - Chrome throttles hidden tabs, so keep the scanning window visible. Putting
   scan tabs in their own window works well.
 - Facebook's ToS does not allow automated collection. This runs in your own

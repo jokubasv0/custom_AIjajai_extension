@@ -1,5 +1,6 @@
-// Runs inside the Facebook group page. Reads the feed DOM, expands truncated
-// posts, scrolls, and ships captured posts to the extension worker.
+// Runs inside the Facebook group page. Reads the feed DOM as rendered, scrolls,
+// and ships captured posts to the extension worker. It never clicks post
+// content: a stray click can open a post overlay and stall the scan.
 // To support another site later: add an adapter to ADAPTERS and widen the
 // content_scripts matches in manifest.json.
 (() => {
@@ -106,27 +107,14 @@
     return out;
   }
 
-  function fbExpand() {
-    // These match Facebook's own button labels, not UI text we render. Both
-    // English and Lithuanian labels are included so the scan works regardless
-    // of the account's display language.
-    const simple = /^(see more|see translation|daugiau|rodyk daugiau|rodyti daugiau|versti)$/i;
-    const comments =
-      /^(view .{0,12}more comment|view more comments|žiūrėti daugiau komentar|peržiūrėti daugiau komentar|dar .{0,6}komentar)/i;
-    let clicked = 0;
-    for (const b of document.querySelectorAll('div[role="button"], span[role="button"]')) {
-      if (clicked >= 12) break;
-      const t = (b.innerText || "").trim();
-      if (!t || t.length > 32) continue;
-      if (!simple.test(t) && !comments.test(t)) continue;
-      try {
-        b.click();
-        clicked++;
-      } catch {
-        /* ignore */
-      }
-    }
-    return clicked;
+  // Never click post content or "see more" controls: any stray click can open a
+  // post overlay, which hides the feed and stalls the scan. If Facebook opens a
+  // dialog on its own, close it so scrolling can continue.
+  function closeOverlay() {
+    if (!document.querySelector('div[role="dialog"]')) return;
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
+    );
   }
 
   function fbScroll() {
@@ -139,7 +127,6 @@
       match: () => fbIsGroup(),
       groupName: fbGroupName,
       harvest: fbHarvest,
-      expand: fbExpand,
       scroll: fbScroll,
     },
   ];
@@ -223,7 +210,7 @@
         return;
       }
 
-      ad.expand();
+      closeOverlay();
       ad.scroll();
       await sleep(1200 + Math.random() * 1400);
 

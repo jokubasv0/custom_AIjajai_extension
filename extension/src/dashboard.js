@@ -142,7 +142,7 @@ function exportJson() {
     permalink: i.permalink,
     verdict: i.verdict,
   }));
-  download("group-scout.json", "application/json", JSON.stringify(rows, null, 2));
+  download("aijajai.json", "application/json", JSON.stringify(rows, null, 2));
 }
 
 function exportCsv() {
@@ -156,7 +156,7 @@ function exportCsv() {
         .join(",")
     );
   }
-  download("group-scout.csv", "text/csv", lines.join("\n"));
+  download("aijajai.csv", "text/csv", lines.join("\n"));
 }
 
 function csvCell(value) {

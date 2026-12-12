@@ -116,7 +116,7 @@ export async function deleteSession(settings, sessionID) {
 }
 
 // One full exchange: session -> prompt -> wait -> assistant text.
-export async function ask(settings, text, title = "group-scout") {
+export async function ask(settings, text, title = "aijajai") {
   const sessionID = await createSession(settings, title);
   try {
     await sendPrompt(settings, sessionID, text);
