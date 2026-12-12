@@ -40,23 +40,55 @@ function normText(t) {
 // a debugging aid: it never blocks the scan and failures are ignored.
 const REPORT_URL = "http://127.0.0.1:8787/report";
 
+let lastReport = "";
+
 function report(scan, extra = {}) {
+  try {
+    const body = JSON.stringify({
+      at: Date.now(),
+      version: chrome.runtime.getManifest().version,
+      kind: "snapshot",
+      scan: {
+        id: scan?.id,
+        status: scan?.status,
+        seen: scan?.seen,
+        classified: scan?.classified,
+        error: scan?.error,
+        stopReason: scan?.stopReason,
+        query: scan?.query,
+        criteria: scan?.criteria,
+        createdAt: scan?.createdAt,
+        endedAt: scan?.endedAt,
+        groupName: scan?.groupName,
+      },
+      ...extra,
+    });
+    // The panel polls once a second; most polls change nothing.
+    if (body === lastReport) return;
+    lastReport = body;
+    fetch(REPORT_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+}
+
+// One line per meaningful moment. Snapshots say what the state is, events say
+// what just happened, which is what makes a stuck run readable after the fact.
+function reportEvent(event, data = {}) {
   try {
     fetch(REPORT_URL, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         at: Date.now(),
-        scan: {
-          id: scan?.id,
-          status: scan?.status,
-          seen: scan?.seen,
-          classified: scan?.classified,
-          error: scan?.error,
-          query: scan?.query,
-          criteria: scan?.criteria,
-        },
-        ...extra,
+        version: chrome.runtime.getManifest().version,
+        kind: "event",
+        event,
+        ...data,
       }),
     }).catch(() => {});
   } catch {
@@ -68,9 +100,12 @@ async function snapshot(scanId, diag = null) {
   const scan = await getScan(scanId);
   if (!scan) return;
   const items = await getItems(scan.id);
+  const errored = items.filter((i) => i.status === "error");
   report(scan, {
     diag: diag || scan.diag || null,
     pending: await countPending(scan.id),
+    errors: [...new Set(errored.map((i) => i.error || "unknown"))],
+    errorCount: errored.length,
     verdicts: items
       .filter((i) => i.status === "done" && i.verdict)
       .map((i) => ({
@@ -197,6 +232,9 @@ async function startScan({ tabId, url, query }) {
     stopReason: null,
   };
   await saveScan(scan);
+  reportEvent("scan-start", {
+    scan: { id: scan.id, query: scan.query, groupUrl: scan.groupUrl, groupName: scan.groupName },
+  });
 
   await ensureContentScript(tabId);
 
@@ -230,6 +268,7 @@ async function stopScan({ scanId, tabId }) {
   if (!scan) throw new Error("Scan not found");
   await chrome.tabs.sendMessage(tabId, { type: "gs-stop" }).catch(() => {});
   await saveScan({ ...scan, status: "stopped", stopReason: "stopped", endedAt: Date.now() });
+  reportEvent("scan-stop", { scan: { id: scan.id }, pending: await countPending(scan.id) });
   // Stopping only stops reading the page; the posts already read still deserve
   // a verdict. Kick the queue immediately instead of waiting for the alarm.
   await drain();
@@ -336,13 +375,15 @@ async function onScanDone(msg) {
 async function onScanError(msg) {
   const scan = await getScan(msg.scanId);
   if (!scan) return { ok: false };
+  const error = msg.error || "unknown error";
   await saveScan({
     ...scan,
     status: "error",
-    error: msg.error || "unknown error",
+    error,
     endedAt: Date.now(),
     updatedAt: Date.now(),
   });
+  reportEvent("scan-error", { scan: { id: scan.id }, message: error });
   return { ok: true };
 }
 
@@ -394,6 +435,7 @@ async function drain() {
         }
         const scan = await getScan(scanId);
         if (scan) await saveScan({ ...scan, error: lastErr, updatedAt: Date.now() });
+        reportEvent("batch-error", { scan: { id: scanId }, message: lastErr, size: slice.length });
         if (parts.length === 1) break;
       }
       if (target) await snapshot(target).catch(() => {});
