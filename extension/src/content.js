@@ -210,9 +210,30 @@
   function absorb(posts) {
     let fresh = 0;
     for (const p of posts) {
-      if (!p.postId || state.seen.has(p.postId)) continue;
-      state.seen.set(p.postId, p);
-      fresh++;
+      if (!p.postId) continue;
+      const prev = state.seen.get(p.postId);
+      if (!prev) {
+        state.seen.set(p.postId, p);
+        fresh++;
+        continue;
+      }
+      // A post keeps growing after "See more" is pressed and while comments
+      // load. Keep the richest version so flush() can re-send the growth;
+      // otherwise the worker only ever sees the collapsed preview.
+      const text = (p.text || "").length >= (prev.text || "").length ? p.text : prev.text;
+      const comments =
+        (p.comments || []).length >= (prev.comments || []).length ? p.comments : prev.comments;
+      if (text === prev.text && comments === prev.comments) continue;
+      state.seen.set(p.postId, {
+        ...prev,
+        ...p,
+        text,
+        comments,
+        images: (p.images || []).length ? p.images : prev.images,
+        permalink: p.permalink || prev.permalink,
+        timeText: p.timeText || prev.timeText,
+        author: prev.author || p.author,
+      });
     }
     return fresh;
   }

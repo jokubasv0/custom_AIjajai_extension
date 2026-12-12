@@ -244,10 +244,23 @@ async function drain() {
         await classifyBatch(scanId, slice, settings);
       } catch (e) {
         const err = String(e?.message || e);
-        await markItemsStatus(slice.map((i) => i.key), "pending", err);
+        // A long prompt is the usual reason a reply comes back truncated or
+        // unparseable, so retry the same items in smaller halves instead of
+        // burning their retries all at once.
+        const parts = slice.length > 6 ? [slice.slice(0, Math.ceil(slice.length / 2)), slice.slice(Math.ceil(slice.length / 2))] : [slice];
+        let lastErr = err;
+        for (const part of parts) {
+          if (!part.length) continue;
+          try {
+            await classifyBatch(scanId, part, settings);
+          } catch (e2) {
+            lastErr = String(e2?.message || e2);
+            await markItemsStatus(part.map((i) => i.key), "pending", lastErr);
+          }
+        }
         const scan = await getScan(scanId);
-        if (scan) await saveScan({ ...scan, error: err, updatedAt: Date.now() });
-        break;
+        if (scan) await saveScan({ ...scan, error: lastErr, updatedAt: Date.now() });
+        if (parts.length === 1) break;
       }
     }
   } finally {
@@ -284,6 +297,7 @@ async function classifyBatch(scanId, items, settings) {
     await saveScan({
       ...fresh,
       classified: (fresh.classified || 0) + results.length,
+      error: null,
       updatedAt: Date.now(),
     });
   }

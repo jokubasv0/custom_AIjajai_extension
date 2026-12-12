@@ -117,14 +117,20 @@ async function render() {
     scanBtn.disabled = !!running;
     stopBtn.disabled = !running;
 
+    const counts = (s) => `${s.seen || 0} posts · ${s.classified || 0} checked`;
+
     if (running) {
-      setStatus(`Scanning... ${running.seen || 0} posts`);
+      setStatus(`Scanning... ${counts(running)}`);
     } else if (active) {
       const map = { done: "Finished", stopped: "Stopped", error: "Error" };
-      setStatus(
-        `${map[active.status] || active.status} · ${active.seen || 0} posts`,
-        active.status === "error" ? "error" : ""
-      );
+      const base = `${map[active.status] || active.status} · ${counts(active)}`;
+      if (active.error) {
+        statusEl.title = active.error;
+        setStatus(`${base} · ${active.error}`, "error");
+      } else {
+        statusEl.title = "";
+        setStatus(base, active.status === "error" ? "error" : "");
+      }
     } else if (tab?.url?.includes("facebook.com/groups/")) {
       setStatus("Ready. Press Scan this group.");
     } else {
