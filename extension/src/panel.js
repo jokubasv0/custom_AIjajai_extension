@@ -176,7 +176,6 @@ function renderDiag(scan) {
     for (const e of d.expandLog) {
       lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})${e.how ? `  via ${e.how}` : ""}`);
       if (e.inserted) lines.push(`    added: ${e.inserted}`);
-      if (e.openedComment) lines.push("    ^ that is a comment, not the post");
     }
   }
   if (d.stuck?.length) {

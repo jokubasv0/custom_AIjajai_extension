@@ -11,6 +11,12 @@
   const MAX_MINUTES = 15;
   const IDLE_LIMIT = 25;
 
+  // Text that Facebook itself sent for the feed, captured in the page world.
+  let netReport = null;
+  window.addEventListener("message", (e) => {
+    if (e.data?.source === "aijajai-net") netReport = e.data;
+  });
+
   const state = {
     scanId: null,
     running: false,
@@ -411,8 +417,10 @@
 
   // Longest common prefix is enough here: the text in front of the fold never
   // changes, so whatever follows it is what the press added.
-  function insertion(after, prefixLen) {
-    return after.slice(prefixLen, prefixLen + 100).replace(/\s+/g, " ");
+  function insertion(before, after) {
+    let i = 0;
+    while (i < before.length && i < after.length && before[i] === after[i]) i++;
+    return after.slice(i, i + 100).replace(/\s+/g, " ");
   }
 
   async function fbExpand() {
@@ -435,7 +443,8 @@
         continue;
       }
 
-      const before = live;
+      const beforeText = stripLabels(textOf(article));
+      const before = beforeText.length;
       for (const t of targets) pressed.add(t.target);
       let last = targets[0];
       let how = "";
@@ -472,9 +481,6 @@
 
       const afterText = stripLabels(textOf(article));
       const after = afterText.length;
-      // A comment ends with its action words. If the text now ends that way, the
-      // press opened a comment, not the post body.
-      const openedComment = /(?:^|\s)(?:Reply|Share|Like|Atsakyti|Dalintis|Patinka)\s*$/.test(afterText);
       d.expandLog.push({
         label: last.text,
         before,
@@ -483,12 +489,10 @@
         how,
         // The characters that appeared. Shows whether the post body grew or a
         // comment under it did.
-        inserted: insertion(afterText, before),
-        openedComment,
+        inserted: insertion(beforeText, afterText),
       });
       if (d.expandLog.length > 10) d.expandLog.shift();
 
-      if (openedComment) d.badPress = (d.badPress || 0) + 1;
       if (overlayOpen()) {
         closeOverlay();
         await sleep(400);
@@ -770,6 +774,7 @@
       bodyText: (document.body.innerText || "").length,
       scrollY: Math.round(window.scrollY),
       articles: articles.length,
+      net: netReport,
       rows: articles.slice(0, 15).map((el, i) => {
         const text = stripLabels(textOf(el));
         return {
