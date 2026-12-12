@@ -38,6 +38,7 @@ let rendering = false;
   });
   $("diagGrab").addEventListener("click", grabPage);
   $("diagCopy").addEventListener("click", copyDiag);
+  $("diagItems").addEventListener("click", copyItems);
   chrome.tabs.onActivated.addListener(() => {
     lastSignature = "";
     render();
@@ -163,6 +164,7 @@ function renderDiag(scan) {
     `page      articles ${d.articles || 0}  posts ${d.posts || 0}  comments ${d.comments || 0}  wrappers ${d.containers || 0}  short ${d.short || 0}  sponsored ${d.sponsored || 0}`,
     `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}  still truncated ${d.truncated ?? "-"}`,
     `comments  read ${d.foundComments ?? 0}`,
+    `scroll    ${d.scrollY ?? "-"} of ${d.height ?? "-"} px`,
     `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,
   ];
   if (d.sentSample?.length) {
@@ -213,6 +215,32 @@ async function grabPage() {
       : "No AIjajai content script on this tab. Reload the Facebook tab.";
   } catch (e) {
     diagTextEl.textContent = String(e?.message || e);
+  }
+}
+
+// Every post the scan captured, with the model's verdict, in one compact
+// block. This is the report that answers "did we even read the post?".
+async function copyItems() {
+  if (!selectedScanId) {
+    diagTextEl.textContent = "Select a scan tab first, then press Copy all posts.";
+    return;
+  }
+  const items = await getItems(selectedScanId);
+  const rows = items.map((i) => ({
+    len: (i.text || "").length,
+    status: i.status,
+    fits: i.verdict ? i.verdict.fits : null,
+    price: i.verdict?.price ?? null,
+    rooms: i.verdict?.rooms ?? null,
+    reason: i.verdict?.reason ?? "",
+    text: (i.text || "").replace(/\s+/g, " ").slice(0, 170),
+  }));
+  diagTextEl.textContent = `${rows.length} captured\n` + JSON.stringify(rows, null, 1);
+  try {
+    await navigator.clipboard.writeText(diagTextEl.textContent);
+    diagTextEl.textContent += "\n(copied)";
+  } catch {
+    /* clipboard blocked */
   }
 }
 

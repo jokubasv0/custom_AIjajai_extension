@@ -9,7 +9,7 @@
 
   const MAX_POSTS = 400;
   const MAX_MINUTES = 15;
-  const IDLE_LIMIT = 16;
+  const IDLE_LIMIT = 25;
 
   const state = {
     scanId: null,
@@ -130,6 +130,8 @@
     const ids = new Set();
     const d = state.diag || (state.diag = freshDiag());
     Object.assign(d, { at: Date.now(), posts: 0, comments: 0, containers: 0, short: 0, sponsored: 0, sample: [] });
+    d.scrollY = Math.round(window.scrollY);
+    d.height = document.body.scrollHeight;
 
     const articles = [...document.querySelectorAll('div[role="article"]')];
     d.articles = articles.length;
@@ -343,7 +345,7 @@
     let clicked = 0;
 
     for (const article of topArticles()) {
-      if (clicked >= 6) break;
+      if (clicked >= 4) break;
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
       const targets = expanderTargets(article);
       if (!targets.length) continue;
@@ -363,7 +365,7 @@
         last = t;
         press(t.target);
         how = t.visible ? "click" : "click-hidden";
-        await sleep(300);
+        await sleep(250);
         if (stripLabels(textOf(article)).length > before) break;
         // Some Facebook controls answer to the keyboard only.
         try {
@@ -383,11 +385,11 @@
           );
         }
         how += "+enter";
-        await sleep(450);
+        await sleep(350);
         if (stripLabels(textOf(article)).length > before) break;
         how += "-no";
       }
-      await sleep(400);
+      await sleep(250);
       clicked++;
 
       const after = stripLabels(textOf(article)).length;
