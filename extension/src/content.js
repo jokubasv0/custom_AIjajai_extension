@@ -13,8 +13,12 @@
 
   // Text that Facebook itself sent for the feed, captured in the page world.
   let netReport = null;
+  let netPosts = [];
   window.addEventListener("message", (e) => {
-    if (e.data?.source === "aijajai-net") netReport = e.data;
+    if (e.data?.source === "aijajai-net") {
+      netReport = e.data;
+      netPosts = e.data.posts || [];
+    }
   });
 
   const state = {
@@ -282,6 +286,40 @@
       d.posts++;
       out.push(post);
     }
+
+    // Facebook sends the complete text of every post in its GraphQL responses,
+    // folded or not. Prefer it over whatever the feed happens to be showing:
+    // upgrade the posts we read from the page, and add the ones it never showed.
+    const flat = (t) => (t || "").replace(/\s+/g, " ").trim();
+    let upgraded = 0;
+    let added = 0;
+    for (const n of netPosts) {
+      if (!n?.text || n.comment) continue;
+      const body = flat(n.text);
+      if (body.length < 30) continue;
+      const probe = body.slice(0, 45);
+      const hit = out.find((p) => flat(p.text).includes(probe));
+      if (hit) {
+        if (n.text.length > hit.text.length) {
+          hit.text = n.text.slice(0, 6000);
+          upgraded++;
+        }
+        continue;
+      }
+      out.push({
+        postId: n.id ? `n${n.id}` : `n${hash(body.slice(0, 200))}`,
+        author: firstLine(body),
+        timeText: "",
+        text: n.text.slice(0, 6000),
+        comments: [],
+        images: [],
+        permalink: "",
+      });
+      added++;
+    }
+    d.netUpgraded = upgraded;
+    d.netAdded = added;
+    d.posts = out.length;
     return out;
   }
 
@@ -425,6 +463,10 @@
 
   async function fbExpand() {
     const d = state.diag || (state.diag = freshDiag());
+    if (netPosts.length > 5) {
+      d.expandingSkipped = "full text comes from the network";
+      return 0;
+    }
     d.expandLog = d.expandLog || [];
     d.stuck = [];
     let clicked = 0;

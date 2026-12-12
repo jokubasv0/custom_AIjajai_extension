@@ -10,29 +10,50 @@
   const texts = new Map();
   let requests = 0;
 
-  function collect(node, depth) {
+  // Where in the response the text was found tells us whether it is a post or a
+  // comment: comments live under feedback / comment_rendering_instance.
+  function collect(node, depth, path) {
     if (!node || typeof node !== "object" || depth > 30) return;
     const m = node.message;
     if (m && typeof m === "object" && typeof m.text === "string" && m.text.length > 30) {
-      texts.set(m.text, (texts.get(m.text) || 0) + 1);
+      if (!texts.has(m.text)) {
+        texts.set(m.text, {
+          text: m.text,
+          path: path.slice(-150),
+          comment: /comment|feedback|repl/i.test(path),
+          id: node.id || node.post_id || null,
+        });
+      }
     }
     for (const key in node) {
       try {
-        collect(node[key], depth + 1);
+        collect(node[key], depth + 1, `${path}/${key}`);
       } catch {
         /* ignore */
       }
     }
   }
 
-  function report() {
-    const all = [...texts.keys()];
+  let lastSent = 0;
+  function report(force = false) {
+    const now = Date.now();
+    if (!force && now - lastSent < 1500) return;
+    lastSent = now;
+    const all = [...texts.values()];
+    const posts = all.slice(-120).map((p) => ({
+      text: p.text.slice(0, 6000),
+      comment: p.comment,
+      id: p.id,
+      path: p.path,
+    }));
     window.postMessage(
       {
         source: "aijajai-net",
         requests,
         count: all.length,
-        samples: all.slice(-6).map((t) => t.replace(/\s+/g, " ").slice(0, 300)),
+        posts,
+        comments: posts.filter((p) => p.comment).length,
+        samples: all.slice(-4).map((p) => p.text.replace(/\s+/g, " ").slice(0, 200)),
       },
       "*",
     );
@@ -47,7 +68,7 @@
     } catch {
       return;
     }
-    collect(parsed, 0);
+    collect(parsed, 0, "");
   }
 
   function handle(body) {
@@ -93,5 +114,6 @@
     return origSend.apply(this, args);
   };
 
-  report();
+  report(true);
+  setInterval(() => report(true), 4000);
 })();
