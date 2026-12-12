@@ -204,6 +204,7 @@ export async function applyVerdicts(scanId, verdicts) {
           area: num(v.area),
           contact: v.contact ?? null,
           agency: bool(v.agency),
+          summary: v.summary ?? "",
           reason: v.reason ?? "",
         };
         s.put(item);

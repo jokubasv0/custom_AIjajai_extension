@@ -13,6 +13,7 @@ Extract the search criteria. Return ONLY JSON, no other text:
 
 Rules:
 - Use null when a criterion was not stated. Do not guess.
+- Room counts are exact: "2 rooms" or "two rooms" means rooms 2, roomsMin 2, roomsMax 2. Use a range only when the user says "up to", "at least", "1-2" or similar. The words "no more than 600 eur" apply to the price, never to the rooms.
 - districts - place names only (neighbourhoods, cities).
 - mustExclude - things the user explicitly does not want (e.g. "agency", "shared room").
 - noAgency - true only if the user explicitly rejects agency/broker listings.
@@ -20,40 +21,40 @@ Rules:
 }
 
 export function buildClassifyPrompt({ query, criteria, posts }) {
-  const compact = posts.map((p) => ({
-    id: p.postId,
-    author: p.author || null,
-    time: p.timeText || null,
-    text: (p.text || "").slice(0, 2000),
-    comments: (p.comments || []).slice(0, 6).map((c) => ({
-      author: c.author || null,
-      text: (c.text || "").slice(0, 700),
-    })),
+  // Short keys and numbers keep the reply small: generation time is reply
+  // length, and this reply is one line per listing.
+  const compact = posts.map((p, i) => ({
+    n: i + 1,
+    text: (p.text || "").slice(0, 1400),
+    comments: (p.comments || []).slice(0, 3).map((c) => (c.text || "").slice(0, 400)).filter(Boolean),
   }));
 
-  return `You are a listing filter. Judge honestly and only from the information provided.
+  return `You judge rental listings for one renter. Use only the text given.
 
-What the user wants:
+The renter wants:
 """
 ${query}
 """
 
-Extracted criteria:
-${JSON.stringify(criteria || {}, null, 1)}
+Criteria:
+${JSON.stringify(criteria || {})}
+
+Return JSON only, one object per listing, in the order given:
+{"results":[{"n":1,"f":true,"p":550,"r":2,"d":"Pašilaičiai","s":"..."},{"n":2,"f":false,"w":"3 rooms, over budget"}]}
+
+Fields:
+- n: the listing number from the input.
+- f: true when it satisfies every criterion, otherwise false.
+- w: only when f is false - at most 10 words saying what disqualifies it.
+- p, r, d: price in EUR per month, rooms, district - only when stated, otherwise omit.
+- s: only when f is true - at most 3 short sentences describing this flat for the renter: rooms, price, area, district, floor, condition, what is included, who to contact. Plain description, no ad language, no opinions, no markdown.
 
 Rules:
-- The listing details may be in the post body OR in the comments (for example an owner replying to someone who is searching). Check both.
-- fits = true only when the listing satisfies the room count, budget, location and other criteria.
-- If the price is not stated, price = null. That alone does not make fits = false if everything else matches.
-- Set agency = true for agency/broker listings. If the user does not want agencies, such a listing must have fits = false.
-- Do not invent missing data. reason - one short sentence.
-- Write reason in the same language as the user's request above.
-- Return exactly one result per listing, in the same order.
-- fits and agency must be JSON booleans (true or false), never strings.
-
-Return ONLY JSON:
-{"results":[{"id":"...","fits":false,"confidence":0.0,"price":null,"rooms":null,"district":null,"area":null,"contact":null,"agency":false,"reason":"..."}]}
+- Rooms must match exactly. "2 rooms" means two, unless the renter said "up to", "at least", "2+" or a range.
+- Details may be in the post or in the comments; check both.
+- A missing price alone does not disqualify.
+- Never invent a number. No other keys, no text outside the JSON.
 
 Listings:
-${JSON.stringify(compact, null, 1)}`;
+${JSON.stringify(compact)}`;
 }

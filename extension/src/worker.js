@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, ask, parseJsonReply, testConnection } from "./opencod
 import { buildExtractPrompt, buildClassifyPrompt } from "./prompts.js";
 
 const ALARM = "gs-drain";
-const DRAIN_EVERY_MS = 10000;
+const DRAIN_EVERY_MS = 5000;
 
 let drainTimer = null;
 
@@ -391,6 +391,28 @@ async function onScanError(msg) {
 
 let draining = false;
 
+// The model server takes a few requests at once, so three batches in flight
+// finish in roughly the time of one.
+const CONCURRENCY = 3;
+
+// One batch, with the halves retry kept for long or truncated replies.
+async function runSlice(scanId, slice, settings) {
+  try {
+    await classifyBatch(scanId, slice, settings);
+    return null;
+  } catch (e) {
+    const err = String(e?.message || e);
+    if (slice.length > 6) {
+      const mid = Math.ceil(slice.length / 2);
+      const first = await runSlice(scanId, slice.slice(0, mid), settings);
+      const second = await runSlice(scanId, slice.slice(mid), settings);
+      return first || second;
+    }
+    await markItemsStatus(slice.map((i) => i.key), "pending", err);
+    return err;
+  }
+}
+
 async function drain() {
   if (draining) return;
   draining = true;
@@ -407,36 +429,28 @@ async function drain() {
       [...scans].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
     const target = active?.id || null;
 
-    // Bounded work per wake-up: the alarm re-runs us, and IndexedDB is the
-    // source of truth, so an interrupted run loses nothing.
-    for (let round = 0; round < 8; round++) {
-      const batch = target ? await getPending(batchSize, target) : [];
+    for (let round = 0; round < 6; round++) {
+      const batch = target ? await getPending(batchSize * CONCURRENCY, target) : [];
       if (!batch.length) break;
 
       const scanId = batch[0].scanId;
-      const slice = batch.filter((i) => i.scanId === scanId).slice(0, batchSize);
-      try {
-        await classifyBatch(scanId, slice, settings);
-      } catch (e) {
-        const err = String(e?.message || e);
-        // A long prompt is the usual reason a reply comes back truncated or
-        // unparseable, so retry the same items in smaller halves instead of
-        // burning their retries all at once.
-        const parts = slice.length > 6 ? [slice.slice(0, Math.ceil(slice.length / 2)), slice.slice(Math.ceil(slice.length / 2))] : [slice];
-        let lastErr = err;
-        for (const part of parts) {
-          if (!part.length) continue;
-          try {
-            await classifyBatch(scanId, part, settings);
-          } catch (e2) {
-            lastErr = String(e2?.message || e2);
-            await markItemsStatus(part.map((i) => i.key), "pending", lastErr);
-          }
-        }
+      const slices = [];
+      for (let i = 0; i < batch.length; i += batchSize) {
+        const slice = batch.slice(i, i + batchSize).filter((i2) => i2.scanId === scanId);
+        if (slice.length) slices.push(slice);
+      }
+
+      const outcomes = await Promise.all(slices.map((slice) => runSlice(scanId, slice, settings)));
+      const failed = outcomes.filter(Boolean);
+      if (failed.length) {
         const scan = await getScan(scanId);
-        if (scan) await saveScan({ ...scan, error: lastErr, updatedAt: Date.now() });
-        reportEvent("batch-error", { scan: { id: scanId }, message: lastErr, size: slice.length });
-        if (parts.length === 1) break;
+        if (scan) await saveScan({ ...scan, error: failed[0], updatedAt: Date.now() });
+        reportEvent("batch-error", {
+          scan: { id: scanId },
+          message: failed[0],
+          size: batch.length,
+        });
+        if (failed.length === slices.length) break;
       }
       if (target) await snapshot(target).catch(() => {});
     }
@@ -458,22 +472,32 @@ async function classifyBatch(scanId, items, settings) {
 
   const { text } = await ask(settings, prompt, `gs-${scanId}`);
   const parsed = parseJsonReply(text);
-  const results = Array.isArray(parsed?.results) ? parsed.results : [];
+  const raw = Array.isArray(parsed?.results) ? parsed.results : [];
 
-  if (!results.length) throw new Error("model returned no results");
+  if (!raw.length) throw new Error("model returned no results");
 
-  // The model occasionally echoes a stale or mangled id. The prompt demands one
-  // result per listing in the same order, so fall back to the position instead
-  // of silently dropping the post.
+  // Results come back as {n, f, p, r, d, s, w}. Match on n first, then on the
+  // old id, then on the position, so a mangled reply cannot drop a post.
   const byId = new Map(items.map((i) => [String(i.postId), i]));
   const used = new Set();
   const aligned = [];
-  results.forEach((r, idx) => {
-    let item = byId.get(String(r?.id));
+  raw.forEach((r, idx) => {
+    const n = Number(r?.n);
+    let item = Number.isFinite(n) && n > 0 ? items[n - 1] : null;
+    if (!item) item = byId.get(String(r?.id));
     if (!item || used.has(item.key)) item = items[idx];
     if (!item || used.has(item.key)) return;
     used.add(item.key);
-    aligned.push({ ...r, id: item.postId });
+    aligned.push({
+      id: item.postId,
+      fits: r.f,
+      price: r.p ?? r.price,
+      rooms: r.r ?? r.rooms,
+      district: r.d ?? r.district,
+      summary: r.s ?? r.summary ?? "",
+      reason: r.w ?? r.reason ?? "",
+      confidence: r.confidence ?? null,
+    });
   });
   if (!aligned.length) throw new Error("model results matched no post");
 

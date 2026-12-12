@@ -231,7 +231,7 @@ function renderResults(items, scanId, shown) {
 
   const signature = `${scanId}:${showAll}:${filtered.length}:${progress}:${filtered
     .slice(0, 40)
-    .map((i) => i.key + i.status + (i.verdict?.price ?? ""))
+    .map((i) => i.key + i.status + (i.verdict?.price ?? "") + (i.verdict?.summary || "").length)
     .join(",")}`;
   if (signature === lastSignature) return;
   lastSignature = signature;
@@ -256,10 +256,10 @@ function renderResults(items, scanId, shown) {
           <div class="price">${price}</div>
           <div class="meta">${esc(meta)}</div>
         </div>
-        ${v.reason ? `<div class="reason">${esc(v.reason)}</div>` : ""}
-        <div class="snippet">${esc(full.slice(0, 240))}</div>
+        ${!v.fits && v.reason ? `<div class="reason">${esc(v.reason)}</div>` : ""}
+        <div class="snippet">${esc(v.summary || full.slice(0, 240))}</div>
         <div class="snippet full" hidden>${esc(full)}</div>
-        ${full.length > 240 ? `<button class="link more">Show the whole post</button>` : ""}
+        ${full.length > 60 ? `<button class="link more">Show the whole post</button>` : ""}
         <div class="card-foot">
           <span>${esc(item.author || "From the group feed")}</span>
           <span>
