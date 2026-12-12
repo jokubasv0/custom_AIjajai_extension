@@ -147,7 +147,7 @@ async function render() {
         );
       } else if (backlog) {
         statusEl.title = "";
-        setStatus(`Checking the ${backlog} posts it read… no match yet.`);
+        setStatus(`Stopped reading the page. Still checking ${backlog} of ${seen} posts…`);
       } else {
         statusEl.title = "";
         setStatus(
@@ -225,11 +225,16 @@ function renderResults(items, scanId) {
   if (signature === lastSignature) return;
   lastSignature = signature;
 
-  countEl.textContent = showAll
+  // Say how much of the scan has actually been judged, so a match count read
+  // while the queue is still working cannot be mistaken for the final answer.
+  const judged = shown?.classified || 0;
+  const total = shown?.seen || 0;
+  const progress = total > judged ? ` · ${judged} of ${total} checked` : "";
+  countEl.textContent = (showAll
     ? `${plural(filtered.length, "post", "posts")} read`
     : filtered.length
       ? `${plural(filtered.length, "match", "matches")}`
-      : "No matches yet";
+      : "No matches yet") + progress;
 
   if (!filtered.length) {
     resultsEl.innerHTML = `<div class="empty">Matches appear here as the scan reads the group.</div>`;

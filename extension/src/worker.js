@@ -210,7 +210,10 @@ async function stopScan({ scanId, tabId }) {
   if (!scan) throw new Error("Scan not found");
   await chrome.tabs.sendMessage(tabId, { type: "gs-stop" }).catch(() => {});
   await saveScan({ ...scan, status: "stopped", stopReason: "stopped", endedAt: Date.now() });
+  // Stopping only stops reading the page; the posts already read still deserve
+  // a verdict. Kick the queue immediately instead of waiting for the alarm.
   await drain();
+  if (await countPending(scanId)) scheduleDrain(1000);
   return { ok: true };
 }
 
