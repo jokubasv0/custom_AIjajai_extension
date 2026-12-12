@@ -275,7 +275,20 @@ async function onProgress(msg) {
     diag: { ...(scan.diag || {}), ...(msg.diag || {}) },
     updatedAt: Date.now(),
   });
-  report(scan, { diag: msg.diag || null });
+  const items = await getItems(scan.id);
+  report(scan, {
+    diag: msg.diag || null,
+    verdicts: items
+      .filter((i) => i.status === "done" && i.verdict)
+      .map((i) => ({
+        id: i.postId,
+        fits: i.verdict.fits,
+        price: i.verdict.price,
+        rooms: i.verdict.rooms,
+        reason: i.verdict.reason,
+        head: (i.text || "").replace(/\s+/g, " ").slice(0, 90),
+      })),
+  });
   return { ok: true };
 }
 
