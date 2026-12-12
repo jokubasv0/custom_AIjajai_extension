@@ -167,11 +167,72 @@
     };
   }
 
+  // The group id sits in the URL: facebook.com/groups/<this>/...
+  function groupIdFromUrl() {
+    const m = location.pathname.match(/\/groups\/([^/?#]+)/);
+    return m ? m[1] : "";
+  }
+
+  // Story ids arrive as base64 "S:_I<author>:VK:<post id>". The tail is the
+  // post id, which is all a permalink needs.
+  function postIdFromStory(id) {
+    const tail = String(id || "").split(":").pop();
+    return /^\d{6,}$/.test(tail) ? tail : "";
+  }
+
   function fbHarvest() {
+    if (netPosts.length >= 5) return netHarvest();
+    return domHarvest();
+  }
+
+  // Reads only Facebook's own responses: complete text, real post ids, and no
+  // comments mixed in.
+  function netHarvest() {
+    const d = state.diag || (state.diag = freshDiag());
+    Object.assign(d, { at: Date.now(), source: "network" });
+
+    const flat = (t) => (t || "").replace(/\s+/g, " ").trim();
+    const gid = groupIdFromUrl();
+    const mounted = [...document.querySelectorAll('div[role="article"]')].map((el) => ({
+      text: flat(textOf(el)),
+      head: firstLine(stripLabels(textOf(el))),
+    }));
+
+    const out = [];
+    const ids = new Set();
+    for (const n of netPosts) {
+      if (!n?.text || n.comment) continue;
+      const body = n.text.trim();
+      if (body.length < 30) continue;
+      const pid = postIdFromStory(n.id);
+      const postId = pid || `n${hash(flat(body).slice(0, 200))}`;
+      if (ids.has(postId)) continue;
+      ids.add(postId);
+      const probe = flat(body).slice(0, 45);
+      const seenInFeed = mounted.find((m) => m.text.includes(probe));
+      out.push({
+        postId,
+        author: seenInFeed ? seenInFeed.head : "",
+        timeText: "",
+        text: body.slice(0, 6000),
+        comments: [],
+        images: [],
+        permalink: pid && gid ? `https://www.facebook.com/groups/${gid}/posts/${pid}/` : "",
+      });
+    }
+
+    d.articles = document.querySelectorAll('div[role="article"]').length;
+    d.posts = out.length;
+    d.netOnly = true;
+    d.netAdded = out.length;
+    return out;
+  }
+
+  function domHarvest() {
     const out = [];
     const ids = new Set();
     const d = state.diag || (state.diag = freshDiag());
-    Object.assign(d, { at: Date.now(), posts: 0, comments: 0, containers: 0, short: 0, sponsored: 0, sample: [] });
+    Object.assign(d, { at: Date.now(), source: "page", posts: 0, comments: 0, containers: 0, short: 0, sponsored: 0, sample: [] });
     d.scrollY = Math.round(window.scrollY);
     d.height = document.body.scrollHeight;
 

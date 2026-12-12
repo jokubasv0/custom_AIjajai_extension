@@ -124,9 +124,13 @@ async function render() {
     const matches = items.filter((i) => i.status === "done" && i.verdict?.fits).length;
     const shown = selected || active;
 
+    const checked = shown?.classified || 0;
+    const seen = shown?.seen || 0;
+    const backlog = Math.max(0, seen - checked);
+
     if (running) {
       setStatus(
-        `Reading the group… ${plural(running.seen || 0, "post", "posts")}, ${matches} matching so far.`,
+        `Reading the group… ${plural(seen, "post", "posts")}, ${checked} checked · ${matches} matching.`,
       );
     } else if (shown) {
       const read = shown.seen || 0;
@@ -136,9 +140,14 @@ async function render() {
       } else if (matches) {
         statusEl.title = "";
         setStatus(
-          `${shown.status === "running" ? "Scanning" : "Finished"} · ${plural(matches, "match", "matches")} from ${read} posts read.`,
+          `Finished · ${plural(matches, "match", "matches")} from ${read} posts read.${
+            backlog ? ` ${backlog} still being checked.` : ""
+          }`,
           "ok",
         );
+      } else if (backlog) {
+        statusEl.title = "";
+        setStatus(`Checking the ${backlog} posts it read… no match yet.`);
       } else {
         statusEl.title = "";
         setStatus(
@@ -151,9 +160,7 @@ async function render() {
       setStatus("Open a Facebook group, then press Start scanning.");
     }
 
-    const seen = shown?.seen || 0;
-    const checked = shown?.classified || 0;
-    if (running && seen > 0) {
+    if ((running || backlog > 0) && seen > 0) {
       progressEl.hidden = false;
       progressBarEl.style.width = `${Math.min(100, Math.round((checked / Math.max(seen, 1)) * 100))}%`;
     } else {
@@ -249,7 +256,7 @@ function renderResults(items, scanId) {
         <div class="snippet full" hidden>${esc(full)}</div>
         ${full.length > 240 ? `<button class="link more">Show the whole post</button>` : ""}
         <div class="card-foot">
-          <span>${esc(item.author || "Unknown author")}</span>
+          <span>${esc(item.author || "From the group feed")}</span>
           <span>
             ${v.confidence != null && !showAll ? `${Math.round(v.confidence * 100)}% sure` : ""}
             ${item.permalink ? `<a class="open" href="${esc(item.permalink)}" target="_blank">Open post</a>` : ""}
