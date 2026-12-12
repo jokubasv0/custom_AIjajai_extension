@@ -169,7 +169,7 @@ async function render() {
 
     renderChips(shown);
     renderScanTabs(scans, selectedScanId);
-    renderResults(items, selectedScanId);
+    renderResults(items, selectedScanId, shown);
   } finally {
     rendering = false;
   }
@@ -211,19 +211,12 @@ function renderScanTabs(scans, selectedId) {
   });
 }
 
-function renderResults(items, scanId) {
+function renderResults(items, scanId, shown) {
   const showAll = showAllEl.checked;
   const filtered = items
     .filter((i) => i.status === "done" || (showAll && i.status === "error"))
     .filter((i) => showAll || i.verdict?.fits)
     .sort((a, b) => (a.verdict?.price ?? Infinity) - (b.verdict?.price ?? Infinity));
-
-  const signature = `${scanId}:${showAll}:${filtered.length}:${filtered
-    .slice(0, 40)
-    .map((i) => i.key + i.status + (i.verdict?.price ?? ""))
-    .join(",")}`;
-  if (signature === lastSignature) return;
-  lastSignature = signature;
 
   // Say how much of the scan has actually been judged, so a match count read
   // while the queue is still working cannot be mistaken for the final answer.
@@ -235,6 +228,13 @@ function renderResults(items, scanId) {
     : filtered.length
       ? `${plural(filtered.length, "match", "matches")}`
       : "No matches yet") + progress;
+
+  const signature = `${scanId}:${showAll}:${filtered.length}:${progress}:${filtered
+    .slice(0, 40)
+    .map((i) => i.key + i.status + (i.verdict?.price ?? ""))
+    .join(",")}`;
+  if (signature === lastSignature) return;
+  lastSignature = signature;
 
   if (!filtered.length) {
     resultsEl.innerHTML = `<div class="empty">Matches appear here as the scan reads the group.</div>`;

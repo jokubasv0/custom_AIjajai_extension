@@ -176,7 +176,18 @@
   // Story ids arrive as base64 "S:_I<author>:VK:<post id>". The tail is the
   // post id, which is all a permalink needs.
   function postIdFromStory(id) {
-    const tail = String(id || "").split(":").pop();
+    let raw = String(id || "");
+    // Facebook ships these ids base64 encoded: UzpfST… decodes to
+    // "S:_I<author>:VK:<post id>".
+    if (!raw.includes(":")) {
+      try {
+        const b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+        raw = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+      } catch {
+        return "";
+      }
+    }
+    const tail = raw.split(":").pop();
     return /^\d{6,}$/.test(tail) ? tail : "";
   }
 
