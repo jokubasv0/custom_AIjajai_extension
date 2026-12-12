@@ -97,19 +97,42 @@
       .trim();
   }
 
-  // A post has a Comment/Share row; a comment has Reply. Used to tell posts
-  // apart from comments and from the wrapper article Facebook sometimes puts
-  // around the whole feed.
-  // Share is the one action a comment never has, so it is a safer post marker
-  // than Comment: comment boxes also expose a "Comment as ..." label.
-  const ACTION_LABEL = /^(share|send|dalintis|siųsti|bendrinti)\b/i;
+  // Facebook's group feed mixes two kinds of article:
+  //  - a post, whose action row is icon buttons with no text at all;
+  //  - a comment, whose action row is the word "Reply" (and "Share").
+  // The icons mark a post, the words mark a comment.
+  const ICON_LABEL = /^(like|comment|share|send|patinka|komentuoti|dalintis|siųsti|bendrinti)\b/i;
+  const WORD_LABEL = /^(reply|atsakyti|like|comment|share|send|patinka|komentuoti|dalintis|siųsti|bendrinti)\b/i;
+
+  function actionKinds(el) {
+    let icons = 0;
+    let words = 0;
+    for (const b of el.querySelectorAll('[role="button"], [role="link"]')) {
+      const t = (b.textContent || "").trim().replace(/\s+/g, " ");
+      const a = (b.getAttribute("aria-label") || "").trim();
+      if (t && t.length <= 24 && WORD_LABEL.test(t)) words++;
+      else if (!t && a && ICON_LABEL.test(a)) icons++;
+    }
+    return { icons, words };
+  }
+
+  function isPostArticle(el) {
+    return actionKinds(el).icons >= 2;
+  }
 
   function hasActionBar(el) {
-    for (const b of el.querySelectorAll('div[role="button"], span[role="button"], [aria-label]')) {
-      const t = (b.getAttribute("aria-label") || "").trim() || labelOf(b);
-      if (t && ACTION_LABEL.test(t)) return true;
+    return isPostArticle(el);
+  }
+
+  // The post a comment belongs to: the nearest box above it that owns icon
+  // buttons. Works whether Facebook nests comments inside the post or puts them
+  // beside it as sibling articles.
+  function postHostOf(el) {
+    let cur = el;
+    for (let i = 0; i < 8 && cur && cur !== document.body; i++, cur = cur.parentElement) {
+      if (isPostArticle(cur)) return cur;
     }
-    return false;
+    return null;
   }
 
   function freshDiag() {
@@ -136,46 +159,86 @@
     const articles = [...document.querySelectorAll('div[role="article"]')];
     d.articles = articles.length;
 
-    const read = (el) => {
+    const rows = articles.map((el) => {
       const nested = !!el.parentElement?.closest('div[role="article"]');
-      const kids = el.querySelectorAll('div[role="article"]').length;
-      const action = hasActionBar(el);
-      const text = fullTextOf(el);
-      return { el, nested, kids, action, text };
-    };
-
-    let rows = articles.map(read);
+      const kind = actionKinds(el);
+      return {
+        el,
+        nested,
+        kind,
+        kids: el.querySelectorAll('div[role="article"]').length,
+        text: fullTextOf(el),
+        post: kind.icons >= 2,
+        comment: kind.icons === 0 && kind.words > 0,
+      };
+    });
 
     // Some layouts drop role=article entirely. Read the feed's own children.
     if (!rows.length) {
       const feed = document.querySelector('div[role="feed"]');
-      const kids = feed ? [...feed.children] : [];
-      rows = kids
-        .map((el) => ({ el, nested: false, kids: el.querySelectorAll('div[role="article"]').length, action: hasActionBar(el), text: stripLabels(textOf(el)) }))
-        .filter((r) => r.text.length > 40);
+      for (const el of feed ? [...feed.children] : []) {
+        const kind = actionKinds(el);
+        rows.push({
+          el,
+          nested: false,
+          kind,
+          kids: el.querySelectorAll('div[role="article"]').length,
+          text: stripLabels(textOf(el)),
+          post: kind.icons >= 2,
+          comment: kind.icons === 0 && kind.words > 0,
+        });
+      }
       d.articles = rows.length;
       d.feedFallback = true;
     }
 
-    // Safety net: if the action row cannot be identified, fall back to the
-    // outermost articles that are not wrapping the whole feed.
-    if (rows.length && !rows.some((r) => r.action)) {
-      rows = rows.filter((r) => !r.nested && r.kids < 6);
+    // Every post the page is showing: the article itself, or the box a comment
+    // sits in when Facebook split the two apart.
+    const hosts = [];
+    const hostSet = new Set();
+    const addHost = (el) => {
+      if (!el || hostSet.has(el)) return;
+      hostSet.add(el);
+      hosts.push(el);
+    };
+    for (const r of rows) {
+      if (r.post) addHost(r.el);
+      else if (r.comment) {
+        const host = postHostOf(r.el);
+        if (host) addHost(host);
+      }
+    }
+
+    const commentTexts = new Map();
+    for (const r of rows) {
+      if (!r.comment) continue;
+      const host = r.post ? r.el : postHostOf(r.el);
+      if (!host) continue;
+      if (!commentTexts.has(host)) commentTexts.set(host, []);
+      const t = r.text.slice(0, 900);
+      if (t.length > 2) commentTexts.get(host).push(t);
+      d.comments++;
     }
 
     for (const r of rows) {
-      const { el, nested, kids, action, text } = r;
-      const head = text.slice(0, 60).replace(/\s+/g, " ");
+      const head = r.text.slice(0, 60).replace(/\s+/g, " ");
       if (d.sample.length < 12) {
         d.sample.push({
-          nested,
-          kids,
-          action,
-          len: (el.innerText || "").trim().length,
-          dom: (el.textContent || "").length,
+          nested: r.nested,
+          kids: r.kids,
+          post: r.post,
+          comment: r.comment,
+          icons: r.kind.icons,
+          words: r.kind.words,
+          len: (r.el.innerText || "").trim().length,
+          dom: (r.el.textContent || "").length,
           head,
         });
       }
+    }
+
+    for (const el of hosts) {
+      const text = fullTextOf(el);
       if (text.length < 12) {
         d.short++;
         continue;
@@ -184,35 +247,21 @@
         d.sponsored++;
         continue;
       }
-      // A wrapper around several posts, or a comment inside a post.
-      if (!action && (kids >= 2 || nested)) {
-        if (kids >= 2) d.containers++;
-        else d.comments++;
-        continue;
-      }
 
       const post = {
         postId: postIdFor(el, text),
         author: firstLine(text),
         timeText: "",
         text: text.slice(0, 6000),
-        comments: [],
+        comments: (commentTexts.get(el) || []).slice(0, 8),
         images: [...el.querySelectorAll('img[src*="scontent"]')].slice(0, 4).map((i) => i.src),
         permalink: permalinkFor(el),
       };
       if (!post.postId || ids.has(post.postId)) continue;
       ids.add(post.postId);
 
-      const timeEl = el.querySelector("abbr, a[role=\"link\"] span");
+      const timeEl = el.querySelector('abbr, a[role="link"] span');
       post.timeText = (timeEl?.innerText || "").trim().slice(0, 30);
-      const byLabel = [...el.querySelectorAll('[aria-label^="Comment by"], [aria-label^="Komentaras"]')];
-      post.comments = (byLabel.length ? byLabel : [...el.querySelectorAll('div[role="article"]')])
-        .map((c) => ({
-          author: (c.querySelector('a[href*="/user/"], a[href*="/profile.php"]')?.innerText || "").trim(),
-          text: fullTextOf(c).slice(0, 900),
-        }))
-        .filter((c) => c.text.length > 2)
-        .slice(0, 8);
       d.foundComments = (d.foundComments || 0) + post.comments.length;
 
       d.posts++;
@@ -283,16 +332,6 @@
     return node.parentElement;
   }
 
-  // A price that is already visible: no need to unfold.
-  const PRICE_VISIBLE = /\d[\d\s.,]{1,6}\s*(?:€|eur|e\b)/i;
-  // Rent listings talk about rooms; the copy-paste spam in this group does not.
-  // Unfolding only posts that mention rooms keeps the scan scrolling fast.
-  const ROOMS_HINT = /kamb|kambar|room/i;
-
-  function worthExpanding(text) {
-    return ROOMS_HINT.test(text) && !PRICE_VISIBLE.test(text);
-  }
-
   function expanderTargets(article) {
     const out = [];
     const seen = new Set();
@@ -361,13 +400,12 @@
     let clicked = 0;
 
     for (const article of topArticles()) {
-      if (clicked >= 2) break;
+      if (clicked >= 4) break;
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
       const targets = expanderTargets(article);
       if (!targets.length) continue;
 
       const live = stripLabels(textOf(article)).length;
-      if (!worthExpanding(stripLabels(textOf(article)))) continue;
       const dom = stripLabels(article.textContent || "").length;
       // Not really truncated: the DOM already has the text, CSS is hiding it.
       if (dom > live + 40) {
@@ -589,7 +627,7 @@
       closeOverlay();
       if (ad.expand) await ad.expand();
       ad.scroll();
-      await sleep(900 + Math.random() * 700);
+      await sleep(1200 + Math.random() * 1400);
 
       absorb(ad.harvest());
       await flush();
@@ -692,6 +730,8 @@
           nested: !!el.parentElement?.closest('div[role="article"]'),
           kids: el.querySelectorAll('div[role="article"]').length,
           action: hasActionBar(el),
+          post: isPostArticle(el),
+          kinds: actionKinds(el),
           expander: !!expanderIn(el),
           len: text.length,
           dom: (el.textContent || "").length,
