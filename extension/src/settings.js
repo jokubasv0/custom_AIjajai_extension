@@ -33,12 +33,30 @@ async function save() {
 
 async function test() {
   setStatus("Connecting...");
+  const settings = read();
   try {
-    const info = await testConnection(read());
+    await ensureOriginPermission(settings.serverUrl);
+    const info = await testConnection(settings);
     setStatus(`Working · opencode ${info.version || ""}`, "ok");
   } catch (e) {
     setStatus(String(e?.message || e), "error");
   }
+}
+
+// Remote servers (tunnels, other machines) need a runtime host permission
+// because only localhost and Facebook are declared in the manifest.
+async function ensureOriginPermission(serverUrl) {
+  let origin;
+  try {
+    origin = new URL(serverUrl).origin;
+  } catch {
+    throw new Error("Server URL is not a valid URL.");
+  }
+  const pattern = `${origin}/*`;
+  const has = await chrome.permissions.contains({ origins: [pattern] });
+  if (has) return;
+  const granted = await chrome.permissions.request({ origins: [pattern] });
+  if (!granted) throw new Error(`Permission denied for ${origin}`);
 }
 
 function setStatus(text, kind = "") {

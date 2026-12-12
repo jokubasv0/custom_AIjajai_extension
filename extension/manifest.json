@@ -10,6 +10,7 @@
     "http://127.0.0.1:4096/*",
     "http://localhost:4096/*"
   ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "src/worker.js",
     "type": "module"
