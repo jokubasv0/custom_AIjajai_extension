@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "AIjajai",
+  "name": "AIjajai koks AI",
   "version": "0.1.0",
   "description": "Scan a Facebook group feed against a free-text query and rank matches with an LLM.",
   "minimum_chrome_version": "116",
@@ -51,6 +51,6 @@
   },
   "options_page": "src/settings.html",
   "action": {
-    "default_title": "AIjajai"
+    "default_title": "AIjajai koks AI"
   }
 }

@@ -1,4 +1,4 @@
-# AIjajai
+# AIjajai koks AI
 
 A personal Chrome extension that scans a Facebook group feed against a
 free-text description, then asks a local LLM which posts actually match.
@@ -46,7 +46,7 @@ runs of the group.
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select the `extension/` folder.
-3. Click the AIjajai icon in the toolbar, then the gear icon.
+3. Click the AIjajai koks AI icon in the toolbar, then the gear icon.
 4. Set the server URL (`http://127.0.0.1:4096`), the password from step 1, and
    the model. Press **Test connection**, then **Save**.
 5. Open a group, type your criteria, press **Scan this group**.
@@ -57,7 +57,7 @@ It is never written to this repository.
 ## Updating
 
 - **Loaded unpacked from this folder:** `git pull`, then open
-  `chrome://extensions` and press the reload arrow on the AIjajai card.
+  `chrome://extensions` and press the reload arrow on the AIjajai koks AI card.
   No store upload involved.
 - **Published on the Chrome Web Store:** each release needs a new version in
   `extension/manifest.json`, an upload of a zip of `extension/`, and a store
