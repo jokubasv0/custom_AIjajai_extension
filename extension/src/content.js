@@ -489,6 +489,37 @@
     state.running = false;
   }
 
+  // Explains, element by element, why a post's expander was accepted or
+  // rejected. This is the report to send when "See more" does nothing.
+  function expanderCandidates(article) {
+    const out = [];
+    const nodes = article.querySelectorAll(
+      'div[role="button"], span[role="button"], div[tabindex="0"], span[tabindex="0"]',
+    );
+    for (const el of nodes) {
+      const raw = labelOf(el);
+      const t = raw.replace(/^[.…»\s]+/, "");
+      const reasons = [];
+      if (!raw.trim()) reasons.push("no label");
+      else if (t.length > 40) reasons.push(`label too long (${t.length})`);
+      else if (!EXPAND_LABEL.test(t)) reasons.push("label does not match");
+      if (el.closest('a[href]')) reasons.push("inside a link");
+      if (el.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) reasons.push("inside media");
+      if (el.querySelector("img, video, a[href]")) reasons.push("contains image/link");
+      out.push({
+        ok: reasons.length === 0,
+        reasons,
+        tag: el.tagName.toLowerCase(),
+        role: el.getAttribute("role"),
+        tab: el.getAttribute("tabindex"),
+        aria: (el.getAttribute("aria-label") || "").slice(0, 30),
+        label: raw.slice(0, 30),
+        html: el.outerHTML.slice(0, 120),
+      });
+    }
+    return out.slice(0, 12);
+  }
+
   // Reads the page as it is right now, without needing a scan running.
   function liveReport() {
     const articles = [...document.querySelectorAll('div[role="article"]')];
@@ -509,13 +540,16 @@
           action: hasActionBar(el),
           expander: !!expanderIn(el),
           len: text.length,
+          truncated: !!expanderIn(el),
           head: text.slice(0, 50).replace(/\s+/g, " "),
+          buttons: expanderCandidates(el),
         };
       }),
     };
   }
 
   window.__aijajaiDiag = liveReport;
+  window.__aijajaiProbe = () => liveReport().rows;
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "gs-diag") {
