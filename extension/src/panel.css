@@ -224,7 +224,6 @@ button:disabled {
   border-radius: 10px;
   background: var(--bg-2);
   padding: 10px;
-  cursor: pointer;
   transition: border-color 0.15s;
 }
 
@@ -290,35 +289,66 @@ button:disabled {
   border-radius: 10px;
 }
 
-/* diagnostics: deliberately plain, meant to be copied and pasted */
-.diag {
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 8px;
-  background: var(--bg-2);
-}
-.diag summary {
-  cursor: pointer;
-  font-size: 12px;
+.hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
   color: var(--muted);
 }
-.diag-actions {
-  display: flex;
-  gap: 6px;
-  margin: 6px 0;
+
+.progress {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
 }
-.diag-actions button {
-  padding: 4px 8px;
-  font-size: 11px;
+
+.progress .bar {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.3s;
 }
-.diag pre {
-  margin: 0;
-  max-height: 220px;
-  overflow: auto;
-  font-size: 11px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
+
+.scans-wrap {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.scans-wrap summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.snippet.full {
+  display: block;
+  -webkit-line-clamp: unset;
   color: var(--text);
+  white-space: pre-wrap;
+}
+
+.link {
+  background: none;
+  border: 0;
+  padding: 4px 0 0;
+  color: var(--accent);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.open {
+  color: var(--accent);
+  text-decoration: none;
+  margin-left: 6px;
+}
+
+.open:hover {
+  text-decoration: underline;
+}
+
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

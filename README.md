@@ -7,18 +7,13 @@ It runs entirely in your browser and uses your existing
 [opencode](https://opencode.ai) installation as the model backend, so no API key
 is stored in the extension.
 
-## Diagnostics
+## What the panel shows
 
-The side panel has a **Diagnostics** section. It shows what the page script saw
-during the last pass: how many articles, how many were treated as posts,
-comments or feed wrappers, how many were sent, and how many the worker actually
-stored. If the numbers disagree, the section tells you which side dropped them.
-
-- **Read page** injects a one-off reader into the current tab and prints the DOM
-  as it is right now, whether or not a scan is running.
-- **Copy** puts the report on the clipboard, ready to paste into a bug report.
-
-From a page console you can also call `__aijajaiDiag()` for the same live view.
+One box for what you are looking for, one button to start. While the scan runs the
+status line counts the posts it has read and the matches it has found; the results
+list shows only posts that fit, cheapest first. "Show all posts" also lists the
+rest, with the model's reason for rejecting them. "Earlier scans" opens previous
+runs of the group.
 
 ## What it does
 

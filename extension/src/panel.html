@@ -20,35 +20,34 @@
       <textarea
         id="query"
         rows="3"
-        placeholder="e.g. 2-room flat under 600 EUR near the centre, no agency"
+        placeholder="2-room flat under 600 EUR in Vilnius, no agency"
       ></textarea>
+      <p class="hint">
+        Write it the way you would say it. Every condition you add makes the filter stricter.
+      </p>
 
       <div class="actions">
-        <button id="scan" class="primary">Scan this group</button>
+        <button id="scan" class="primary">Start scanning</button>
         <button id="stop" class="ghost" disabled>Stop</button>
-        <button id="dashboard" class="ghost">Full view</button>
       </div>
 
-      <div id="status" class="status">Checking...</div>
+      <div id="status" class="status">Checking this tab…</div>
+      <div id="progress" class="progress" hidden><div id="progressBar" class="bar"></div></div>
       <div id="chips" class="chips"></div>
-      <div id="scans" class="scans"></div>
-
-      <details class="diag" id="diagBlock">
-        <summary>Diagnostics</summary>
-        <div class="diag-actions">
-          <button id="diagGrab" class="ghost">Read page</button>
-          <button id="diagCopy" class="ghost">Copy</button>
-          <button id="diagItems" class="ghost">Copy all posts</button>
-        </div>
-        <pre id="diagText">No data yet. Run a scan, or press Read page.</pre>
-      </details>
 
       <div class="results-head">
-        <span id="count">0 results</span>
-        <label class="toggle"><input type="checkbox" id="showAll" /> show all</label>
+        <span id="count">No matches yet</span>
+        <label class="toggle" title="List the posts that did not match as well">
+          <input type="checkbox" id="showAll" /> show all posts
+        </label>
       </div>
 
       <div id="results" class="results"></div>
+
+      <details id="scansWrap" class="scans-wrap" hidden>
+        <summary>Earlier scans</summary>
+        <div id="scans" class="scans"></div>
+      </details>
     </main>
 
     <script type="module" src="panel.js"></script>
