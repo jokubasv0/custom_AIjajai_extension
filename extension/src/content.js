@@ -9,7 +9,7 @@
 
   const MAX_POSTS = 400;
   const MAX_MINUTES = 15;
-  const IDLE_LIMIT = 8;
+  const IDLE_LIMIT = 16;
 
   const state = {
     scanId: null,
@@ -81,6 +81,16 @@
     return (el.textContent || "").trim();
   }
 
+  // Facebook usually clamps a long post with CSS instead of removing the rest,
+  // so textContent often holds the whole post while innerText holds only the
+  // visible slice. Take whichever has more.
+  function fullTextOf(el) {
+    const live = (el.innerText || "").trim();
+    const raw = (el.textContent || "").trim();
+    if (raw.length > live.length + 20) return stripLabels(raw);
+    return stripLabels(live || raw);
+  }
+
   function stripLabels(t) {
     return t
       .replace(/(?:\s*(?:see more|see translation|daugiau|žr\. daugiau|versti))+\s*$/i, "")
@@ -128,7 +138,7 @@
       const nested = !!el.parentElement?.closest('div[role="article"]');
       const kids = el.querySelectorAll('div[role="article"]').length;
       const action = hasActionBar(el);
-      const text = stripLabels(textOf(el));
+      const text = fullTextOf(el);
       return { el, nested, kids, action, text };
     };
 
@@ -155,7 +165,14 @@
       const { el, nested, kids, action, text } = r;
       const head = text.slice(0, 60).replace(/\s+/g, " ");
       if (d.sample.length < 12) {
-        d.sample.push({ nested, kids, action, len: text.length, head });
+        d.sample.push({
+          nested,
+          kids,
+          action,
+          len: (el.innerText || "").trim().length,
+          dom: (el.textContent || "").length,
+          head,
+        });
       }
       if (text.length < 12) {
         d.short++;
@@ -190,7 +207,7 @@
       post.comments = (byLabel.length ? byLabel : [...el.querySelectorAll('div[role="article"]')])
         .map((c) => ({
           author: (c.querySelector('a[href*="/user/"], a[href*="/profile.php"]')?.innerText || "").trim(),
-          text: stripLabels(textOf(c)).slice(0, 900),
+          text: fullTextOf(c).slice(0, 900),
         }))
         .filter((c) => c.text.length > 2)
         .slice(0, 8);
@@ -277,9 +294,13 @@
       if (target.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
       if (target.querySelector("img, video, a[href]")) continue;
       seen.add(target);
-      out.push({ target, text: t.slice(0, 40) });
+      const box = target.getBoundingClientRect();
+      const visible = !target.closest('[aria-hidden="true"]') && box.width > 0 && box.height > 0;
+      out.push({ target, text: t.slice(0, 40), visible });
     }
-    return out;
+    // A visible control first: Facebook keeps a second, hidden copy for screen
+    // readers, and pressing the hidden one does nothing.
+    return out.sort((a, b) => Number(b.visible) - Number(a.visible));
   }
 
   function expanderIn(article) {
@@ -316,23 +337,63 @@
   }
 
   async function fbExpand() {
+    const d = state.diag || (state.diag = freshDiag());
+    d.expandLog = d.expandLog || [];
+    d.stuck = [];
     let clicked = 0;
+
     for (const article of topArticles()) {
       if (clicked >= 6) break;
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
-      const btn = expanderIn(article);
-      if (!btn) continue;
-      const label = labelOf(btn).slice(0, 24) || "(no label)";
-      const before = stripLabels(textOf(article)).length;
-      press(btn);
-      await sleep(120);
+      const targets = expanderTargets(article);
+      if (!targets.length) continue;
+
+      const live = stripLabels(textOf(article)).length;
+      const dom = stripLabels(article.textContent || "").length;
+      // Not really truncated: the DOM already has the text, CSS is hiding it.
+      if (dom > live + 40) {
+        state.expanded.add(article);
+        continue;
+      }
+
+      const before = live;
+      let last = targets[0];
+      let how = "";
+      for (const t of targets.slice(0, 3)) {
+        last = t;
+        press(t.target);
+        how = t.visible ? "click" : "click-hidden";
+        await sleep(300);
+        if (stripLabels(textOf(article)).length > before) break;
+        // Some Facebook controls answer to the keyboard only.
+        try {
+          t.target.focus();
+        } catch {
+          /* ignore */
+        }
+        for (const type of ["keydown", "keyup"]) {
+          t.target.dispatchEvent(
+            new KeyboardEvent(type, {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+            }),
+          );
+        }
+        how += "+enter";
+        await sleep(450);
+        if (stripLabels(textOf(article)).length > before) break;
+        how += "-no";
+      }
+      await sleep(400);
       clicked++;
-      await sleep(600);
+
       const after = stripLabels(textOf(article)).length;
-      const d = state.diag || (state.diag = freshDiag());
-      d.expandLog = d.expandLog || [];
-      d.expandLog.push({ label, before, after, gain: after - before });
-      if (d.expandLog.length > 8) d.expandLog.shift();
+      d.expandLog.push({ label: last.text, before, after, gain: after - before, how });
+      if (d.expandLog.length > 10) d.expandLog.shift();
+
       if (overlayOpen()) {
         closeOverlay();
         await sleep(400);
@@ -340,14 +401,22 @@
         if (overlayOpen()) state.blocked.add(article);
         else state.expanded.add(article);
       } else if (after > before || !expanderIn(article)) {
-        // Only trust the click when the text grew or the control disappeared.
         state.expanded.add(article);
+      } else {
+        // Keep one line per post that resisted, with enough detail to see why.
+        const box = last.target.getBoundingClientRect();
+        d.stuck.push({
+          len: before,
+          how,
+          visible: !!last.visible,
+          rect: `${Math.round(box.width)}x${Math.round(box.height)}`,
+          html: last.target.outerHTML.slice(0, 120),
+        });
+        if (d.stuck.length > 3) d.stuck.shift();
       }
     }
-    {
-      const d = state.diag || (state.diag = freshDiag());
-      d.truncated = topArticles().filter((a) => expanderIn(a)).length;
-    }
+
+    d.truncated = topArticles().filter((a) => expanderIn(a)).length;
     if (!clicked) {
       const n = topArticles().length;
       if (n) console.debug(`[AIjajai] ${n} posts on screen, no "See more" control matched`);
@@ -358,7 +427,7 @@
   function fbScroll() {
     // Small steps: a big jump can skip posts that Facebook only mounts when
     // they approach the viewport.
-    const step = window.innerHeight * (0.55 + Math.random() * 0.1);
+    const step = window.innerHeight * (0.85 + Math.random() * 0.1);
     window.scrollBy({ top: Math.round(step), behavior: "instant" });
   }
 
@@ -465,6 +534,7 @@
 
     const startedAt = Date.now();
     let lastCount = 0;
+    let lastHeight = 0;
     let idle = 0;
 
     state.observer = new MutationObserver(() => {
@@ -497,10 +567,14 @@
       await reportProgress();
 
       const count = state.seen.size;
-      if (count === lastCount) idle++;
+      const height = document.body.scrollHeight;
+      // Facebook keeps loading below the fold; growing the page is progress even
+      // when no new post has been read yet.
+      if (count === lastCount && height === lastHeight) idle++;
       else {
         idle = 0;
         lastCount = count;
+        lastHeight = height;
       }
 
       if (count >= MAX_POSTS) return finish("limit-posts");
@@ -591,6 +665,7 @@
           action: hasActionBar(el),
           expander: !!expanderIn(el),
           len: text.length,
+          dom: (el.textContent || "").length,
           truncated: !!expanderIn(el),
           expanderText: (expanderTargets(el)[0] || {}).text || "",
           head: text.slice(0, 50).replace(/\s+/g, " "),

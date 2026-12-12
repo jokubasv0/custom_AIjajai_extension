@@ -171,7 +171,16 @@ function renderDiag(scan) {
   }
   if (d.expandLog?.length) {
     lines.push("expand clicks (before -> after):");
-    for (const e of d.expandLog) lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})`);
+    for (const e of d.expandLog) {
+      lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})${e.how ? `  via ${e.how}` : ""}`);
+    }
+  }
+  if (d.stuck?.length) {
+    lines.push("still stuck (could not press):");
+    for (const e of d.stuck) {
+      lines.push(`  len ${e.len}  ${e.rect}  visible ${e.visible ? 1 : 0}  ${e.how}`);
+      lines.push(`    ${e.html}`);
+    }
   }
   if (d.articles && !d.posts) {
     lines.push(
@@ -183,7 +192,9 @@ function renderDiag(scan) {
   if (d.sample?.length) {
     lines.push("first articles:");
     for (const r of d.sample) {
-      lines.push(`  nested=${r.nested ? 1 : 0} kids=${r.kids} action=${r.action ? 1 : 0} len=${r.len}  ${r.head}`);
+      lines.push(
+        `  nested=${r.nested ? 1 : 0} kids=${r.kids} action=${r.action ? 1 : 0} live=${r.len} dom=${r.dom ?? "-"}  ${r.head}`,
+      );
     }
   }
   diagTextEl.textContent = lines.join("\n");
