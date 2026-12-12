@@ -251,21 +251,68 @@
     return (el.getAttribute("aria-label") || "").trim();
   }
 
-  function expanderIn(article) {
-    // role=button covers the usual case; tabindex catches the variants where
-    // Facebook drops the role but keeps the control focusable.
-    const nodes = article.querySelectorAll(
-      'div[role="button"], span[role="button"], div[tabindex="0"], span[tabindex="0"]',
-    );
-    for (const el of nodes) {
-      const t = labelOf(el).replace(/^[.…»\s]+/, "");
-      if (!t || t.length > 40 || !EXPAND_LABEL.test(t)) continue;
-      if (el.closest('a[href]')) continue;
-      if (el.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
-      if (el.querySelector("img, video, a[href]")) continue;
-      return el;
+  // Walk the text nodes instead of guessing at roles: the control may be a
+  // bare div, a span, or a nested span with no role at all.
+  const EXPAND_TEXT =
+    /^(?:[.…»\s]*)(see more|see translation|see original|show more|daugiau|žr\. daugiau|rodyk daugiau|rodyti daugiau|matyti daugiau|skaityti daugiau|versti|versti į lietuvių)\b/i;
+
+  function clickableFor(node) {
+    let el = node.parentElement;
+    for (let i = 0; i < 4 && el && el !== document.body; i++, el = el.parentElement) {
+      if (el.getAttribute("role") === "button" || el.hasAttribute("tabindex") || el.onclick) return el;
     }
-    return null;
+    return node.parentElement;
+  }
+
+  function expanderTargets(article) {
+    const out = [];
+    const seen = new Set();
+    const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const t = (n.nodeValue || "").trim();
+      if (!t || t.length > 40 || !EXPAND_TEXT.test(t)) continue;
+      const target = clickableFor(n);
+      if (!target || seen.has(target)) continue;
+      if (target.closest("a[href]")) continue;
+      if (target.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
+      if (target.querySelector("img, video, a[href]")) continue;
+      seen.add(target);
+      out.push({ target, text: t.slice(0, 40) });
+    }
+    return out;
+  }
+
+  function expanderIn(article) {
+    const hit = expanderTargets(article)[0];
+    return hit ? hit.target : null;
+  }
+
+  // React ignores a bare .click() on some controls; send the full sequence and
+  // make sure the element is actually on screen when it happens.
+  function press(el) {
+    try {
+      el.scrollIntoView({ block: "center", behavior: "instant" });
+    } catch {
+      /* ignore */
+    }
+    const r = el.getBoundingClientRect();
+    const opts = {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2,
+    };
+    try {
+      el.click();
+      el.dispatchEvent(new PointerEvent("pointerdown", opts));
+      el.dispatchEvent(new MouseEvent("mousedown", opts));
+      el.dispatchEvent(new PointerEvent("pointerup", opts));
+      el.dispatchEvent(new MouseEvent("mouseup", opts));
+      el.dispatchEvent(new MouseEvent("click", opts));
+    } catch {
+      /* ignore */
+    }
   }
 
   async function fbExpand() {
@@ -275,13 +322,10 @@
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
       const btn = expanderIn(article);
       if (!btn) continue;
-      const label = labelOf(btn).slice(0, 24);
+      const label = labelOf(btn).slice(0, 24) || "(no label)";
       const before = stripLabels(textOf(article)).length;
-      try {
-        btn.click();
-      } catch {
-        continue;
-      }
+      press(btn);
+      await sleep(120);
       clicked++;
       await sleep(600);
       const after = stripLabels(textOf(article)).length;
@@ -499,28 +543,29 @@
   // rejected. This is the report to send when "See more" does nothing.
   function expanderCandidates(article) {
     const out = [];
-    const nodes = article.querySelectorAll(
-      'div[role="button"], span[role="button"], div[tabindex="0"], span[tabindex="0"]',
-    );
-    for (const el of nodes) {
-      const raw = labelOf(el);
+    const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const raw = (n.nodeValue || "").trim();
+      if (!raw || !/more|daugiau|versti/i.test(raw)) continue;
       const t = raw.replace(/^[.…»\s]+/, "");
+      const target = clickableFor(n);
       const reasons = [];
-      if (!raw.trim()) reasons.push("no label");
-      else if (t.length > 40) reasons.push(`label too long (${t.length})`);
-      else if (!EXPAND_LABEL.test(t)) reasons.push("label does not match");
-      if (el.closest('a[href]')) reasons.push("inside a link");
-      if (el.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) reasons.push("inside media");
-      if (el.querySelector("img, video, a[href]")) reasons.push("contains image/link");
+      if (raw.length > 40) reasons.push(`text too long (${raw.length})`);
+      if (!EXPAND_TEXT.test(t)) reasons.push("label does not match");
+      if (!target) reasons.push("no element");
+      else {
+        if (target.closest("a[href]")) reasons.push("inside a link");
+        if (target.querySelector("img, video, a[href]")) reasons.push("contains image/link");
+      }
       out.push({
         ok: reasons.length === 0,
         reasons,
-        tag: el.tagName.toLowerCase(),
-        role: el.getAttribute("role"),
-        tab: el.getAttribute("tabindex"),
-        aria: (el.getAttribute("aria-label") || "").slice(0, 30),
-        label: raw.slice(0, 30),
-        html: el.outerHTML.slice(0, 120),
+        text: raw.slice(0, 40),
+        tag: target?.tagName.toLowerCase(),
+        role: target?.getAttribute("role"),
+        tab: target?.hasAttribute("tabindex"),
+        aria: (target?.getAttribute("aria-label") || "").slice(0, 30),
+        html: (target?.outerHTML || "").slice(0, 140),
       });
     }
     return out.slice(0, 12);
@@ -547,6 +592,7 @@
           expander: !!expanderIn(el),
           len: text.length,
           truncated: !!expanderIn(el),
+          expanderText: (expanderTargets(el)[0] || {}).text || "",
           head: text.slice(0, 50).replace(/\s+/g, " "),
           buttons: expanderCandidates(el),
         };
