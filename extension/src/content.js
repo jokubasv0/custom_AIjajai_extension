@@ -341,14 +341,13 @@
     return node.parentElement;
   }
 
-  // The first comment marker inside a post: a button whose visible text is the
-  // single word Reply. Everything above it is the post's own body. Everything
-  // below belongs to a comment, and a comment has its own "See more" — pressing
-  // that one was what made every click open a comment instead of a post.
-  function firstCommentMarker(article) {
-    for (const b of article.querySelectorAll('[role="button"], [role="link"]')) {
-      const t = (b.textContent || "").trim();
-      if (/^(reply|atsakyti)$/i.test(t)) return b;
+  // Comments are articles of their own inside the post. The first one marks
+  // where the post ends and the comment section starts. Everything after it has
+  // a "See more" of its own, and pressing that is what made every click open a
+  // comment instead of the post.
+  function firstNestedArticle(article) {
+    for (const a of article.querySelectorAll('div[role="article"]')) {
+      if (a !== article) return a;
     }
     return null;
   }
@@ -356,18 +355,20 @@
   function expanderTargets(article) {
     const out = [];
     const seen = new Set();
-    const marker = firstCommentMarker(article);
+    const marker = firstNestedArticle(article);
     const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const t = (n.nodeValue || "").trim();
       if (!t || t.length > 40 || !EXPAND_TEXT.test(t)) continue;
       const target = clickableFor(n);
       if (!target || seen.has(target)) continue;
-      // A control below the first Reply belongs to a comment.
+      // A control below the first comment article belongs to a comment.
       if (marker && marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
       // A control inside a nested comment article belongs to that comment.
       const owner = target.closest('div[role="article"]');
       if (owner && owner !== article && article.contains(owner)) continue;
+      // And a control below the first comment is in the comment section.
+      if (marker && marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
       if (target.closest("a[href]")) continue;
       if (target.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
       if (target.querySelector("img, video, a[href]")) continue;
@@ -476,6 +477,9 @@
 
       const afterText = stripLabels(textOf(article));
       const after = afterText.length;
+      // A comment ends with its action words. If the text now ends that way, the
+      // press opened a comment, not the post body.
+      const openedComment = /(?:^|\s)(?:Reply|Share|Like|Atsakyti|Dalintis|Patinka)\s*$/.test(afterText);
       d.expandLog.push({
         label: last.text,
         before,
@@ -485,10 +489,15 @@
         // The characters that appeared. Shows whether the post body grew or a
         // comment under it did.
         inserted: insertion(afterText, before),
+        openedComment,
       });
       if (d.expandLog.length > 10) d.expandLog.shift();
 
-      if (overlayOpen()) {
+      if (openedComment) {
+        // Do not keep pressing the same wrong control every pass.
+        d.badPress = (d.badPress || 0) + 1;
+        state.blocked.add(article);
+      } else if (overlayOpen()) {
         closeOverlay();
         await sleep(400);
         if (overlayOpen()) closeOverlay();

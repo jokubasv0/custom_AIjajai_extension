@@ -162,7 +162,7 @@ function renderDiag(scan) {
   const lines = [
     `status    ${scan.status}  (seen ${scan.seen || 0}, checked ${scan.classified || 0})`,
     `page      articles ${d.articles || 0}  posts ${d.posts || 0}  comments ${d.comments || 0}  wrappers ${d.containers || 0}  short ${d.short || 0}  sponsored ${d.sponsored || 0}`,
-    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}  folded ${d.truncated ?? "-"} (spam, left alone)`,
+    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}  opened-a-comment ${d.badPress || 0}  folded ${d.truncated ?? "-"}`,
     `comments  read ${d.foundComments ?? 0}`,
     `scroll    ${d.scrollY ?? "-"} of ${d.height ?? "-"} px`,
     `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,
@@ -176,6 +176,7 @@ function renderDiag(scan) {
     for (const e of d.expandLog) {
       lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})${e.how ? `  via ${e.how}` : ""}`);
       if (e.inserted) lines.push(`    added: ${e.inserted}`);
+      if (e.openedComment) lines.push("    ^ that is a comment, not the post");
     }
   }
   if (d.stuck?.length) {
