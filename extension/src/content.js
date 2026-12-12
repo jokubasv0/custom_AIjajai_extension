@@ -70,6 +70,13 @@
     return name.slice(0, 120);
   }
 
+  // Drop the expander labels Facebook leaves in the rendered text.
+  function stripLabels(t) {
+    return t
+      .replace(/(?:\s*(?:see more|see translation|daugiau|žr\. daugiau|versti))+\s*$/i, "")
+      .trim();
+  }
+
   function fbHarvest() {
     const out = [];
     const articles = document.querySelectorAll('div[role="article"]');
@@ -78,7 +85,7 @@
       // Skip comment articles nested inside a post (they are read as part of the post text).
       if (el.parentElement && el.parentElement.closest('div[role="article"]')) continue;
 
-      const text = (el.innerText || "").trim();
+      const text = stripLabels((el.innerText || "").trim());
       if (text.length < 12) continue;
       // Matches Facebook's own "sponsored" markers in either UI language.
       if (/^(sponsored|remiamas įrašas|pasiūlyta tau)/i.test(text)) continue;
@@ -86,7 +93,7 @@
       const comments = [...el.querySelectorAll('div[role="article"]')]
         .map((c) => ({
           author: (c.querySelector('a[href*="/user/"], a[href*="/profile.php"]')?.innerText || "").trim(),
-          text: (c.innerText || "").trim().slice(0, 900),
+          text: stripLabels((c.innerText || "").trim()).slice(0, 900),
         }))
         .filter((c) => c.text.length > 2)
         .slice(0, 8);
@@ -114,8 +121,10 @@
   // body, never on links, photos or videos, and watch for the post overlay that
   // a mis-hit would open. If an overlay appears it is closed at once and that
   // post is never clicked again in this scan.
+  // Facebook renders the control label twice for screen readers, so the raw
+  // text can be "See moreSee more". Match the start and ignore the tail.
   const EXPAND_LABEL =
-    /^(see more|see translation|daugiau|žr\. daugiau|rodyk daugiau|rodyti daugiau|versti|versti į lietuvių|see original)$/i;
+    /^(see more|see translation|see original|show more|daugiau|žr\. daugiau|rodyk daugiau|rodyti daugiau|matyti daugiau|versti|versti į lietuvių)\b/i;
 
   function overlayOpen() {
     return (
@@ -147,10 +156,22 @@
     return all.filter((a) => !all.some((o) => o !== a && o.contains(a)));
   }
 
+  function labelOf(el) {
+    const raw = el.innerText || el.textContent || "";
+    const text = raw.replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
+    if (text) return text;
+    return (el.getAttribute("aria-label") || "").trim();
+  }
+
   function expanderIn(article) {
-    for (const el of article.querySelectorAll('div[role="button"], span[role="button"]')) {
-      const t = (el.textContent || "").trim();
-      if (!t || t.length > 24 || !EXPAND_LABEL.test(t)) continue;
+    // role=button covers the usual case; tabindex catches the variants where
+    // Facebook drops the role but keeps the control focusable.
+    const nodes = article.querySelectorAll(
+      'div[role="button"], span[role="button"], div[tabindex="0"], span[tabindex="0"]',
+    );
+    for (const el of nodes) {
+      const t = labelOf(el);
+      if (!t || t.length > 40 || !EXPAND_LABEL.test(t)) continue;
       if (el.closest('a[href]')) continue;
       if (el.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
       if (el.querySelector("img, video, a[href]")) continue;
@@ -172,7 +193,7 @@
         continue;
       }
       clicked++;
-      await sleep(450);
+      await sleep(600);
       if (overlayOpen()) {
         closeOverlay();
         await sleep(400);
@@ -183,11 +204,18 @@
         state.expanded.add(article);
       }
     }
+    if (!clicked) {
+      const n = topArticles().length;
+      if (n) console.debug(`[AIjajai] ${n} posts on screen, no "See more" control matched`);
+    }
     return clicked;
   }
 
   function fbScroll() {
-    window.scrollBy({ top: Math.round(window.innerHeight * 0.85), behavior: "instant" });
+    // Small steps: a big jump can skip posts that Facebook only mounts when
+    // they approach the viewport.
+    const step = window.innerHeight * (0.55 + Math.random() * 0.1);
+    window.scrollBy({ top: Math.round(step), behavior: "instant" });
   }
 
   const ADAPTERS = [
