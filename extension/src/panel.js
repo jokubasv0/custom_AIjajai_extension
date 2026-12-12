@@ -162,7 +162,7 @@ function renderDiag(scan) {
   const lines = [
     `status    ${scan.status}  (seen ${scan.seen || 0}, checked ${scan.classified || 0})`,
     `page      articles ${d.articles || 0}  posts ${d.posts || 0}  comments ${d.comments || 0}  wrappers ${d.containers || 0}  short ${d.short || 0}  sponsored ${d.sponsored || 0}`,
-    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}  still truncated ${d.truncated ?? "-"}`,
+    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}  folded ${d.truncated ?? "-"} (spam, left alone)`,
     `comments  read ${d.foundComments ?? 0}`,
     `scroll    ${d.scrollY ?? "-"} of ${d.height ?? "-"} px`,
     `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,

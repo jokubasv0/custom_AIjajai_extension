@@ -283,6 +283,16 @@
     return node.parentElement;
   }
 
+  // A price that is already visible: no need to unfold.
+  const PRICE_VISIBLE = /\d[\d\s.,]{1,6}\s*(?:€|eur|e\b)/i;
+  // Rent listings talk about rooms; the copy-paste spam in this group does not.
+  // Unfolding only posts that mention rooms keeps the scan scrolling fast.
+  const ROOMS_HINT = /kamb|kambar|room/i;
+
+  function worthExpanding(text) {
+    return ROOMS_HINT.test(text) && !PRICE_VISIBLE.test(text);
+  }
+
   function expanderTargets(article) {
     const out = [];
     const seen = new Set();
@@ -351,12 +361,13 @@
     let clicked = 0;
 
     for (const article of topArticles()) {
-      if (clicked >= 4) break;
+      if (clicked >= 2) break;
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
       const targets = expanderTargets(article);
       if (!targets.length) continue;
 
       const live = stripLabels(textOf(article)).length;
+      if (!worthExpanding(stripLabels(textOf(article)))) continue;
       const dom = stripLabels(article.textContent || "").length;
       // Not really truncated: the DOM already has the text, CSS is hiding it.
       if (dom > live + 40) {
@@ -578,7 +589,7 @@
       closeOverlay();
       if (ad.expand) await ad.expand();
       ad.scroll();
-      await sleep(1200 + Math.random() * 1400);
+      await sleep(900 + Math.random() * 700);
 
       absorb(ad.harvest());
       await flush();
