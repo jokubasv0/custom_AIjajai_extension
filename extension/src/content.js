@@ -355,20 +355,14 @@
   function expanderTargets(article) {
     const out = [];
     const seen = new Set();
-    const marker = firstNestedArticle(article);
+    const pressed = state.pressed || (state.pressed = new WeakSet());
     const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const t = (n.nodeValue || "").trim();
       if (!t || t.length > 40 || !EXPAND_TEXT.test(t)) continue;
       const target = clickableFor(n);
       if (!target || seen.has(target)) continue;
-      // A control below the first comment article belongs to a comment.
-      if (marker && marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
-      // A control inside a nested comment article belongs to that comment.
-      const owner = target.closest('div[role="article"]');
-      if (owner && owner !== article && article.contains(owner)) continue;
-      // And a control below the first comment is in the comment section.
-      if (marker && marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
+      if (pressed.has(target)) continue;
       if (target.closest("a[href]")) continue;
       if (target.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
       if (target.querySelector("img, video, a[href]")) continue;
@@ -428,7 +422,7 @@
     let clicked = 0;
 
     for (const article of topArticles()) {
-      if (clicked >= 4) break;
+      if (clicked >= 6) break;
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
       const targets = expanderTargets(article);
       if (!targets.length) continue;
@@ -442,6 +436,7 @@
       }
 
       const before = live;
+      for (const t of targets) pressed.add(t.target);
       let last = targets[0];
       let how = "";
       for (const t of targets.slice(0, 3)) {
@@ -493,11 +488,8 @@
       });
       if (d.expandLog.length > 10) d.expandLog.shift();
 
-      if (openedComment) {
-        // Do not keep pressing the same wrong control every pass.
-        d.badPress = (d.badPress || 0) + 1;
-        state.blocked.add(article);
-      } else if (overlayOpen()) {
+      if (openedComment) d.badPress = (d.badPress || 0) + 1;
+      if (overlayOpen()) {
         closeOverlay();
         await sleep(400);
         if (overlayOpen()) closeOverlay();
@@ -756,6 +748,25 @@
       visibility: document.visibilityState,
       dialogs: document.querySelectorAll('div[role="dialog"]').length,
       feed: !!document.querySelector('div[role="feed"]'),
+      // What the feed really contains, child by child. This is the map to look
+      // at when posts are not being recognised.
+      feedChildren: (() => {
+        const feed = document.querySelector('div[role="feed"]');
+        if (!feed) return [];
+        return [...feed.children].slice(0, 14).map((el, i) => {
+          const t = (el.innerText || el.textContent || "").trim();
+          return {
+            i,
+            tag: el.tagName.toLowerCase(),
+            role: el.getAttribute("role"),
+            kids: el.children.length,
+            articles: el.querySelectorAll('div[role="article"]').length,
+            kinds: actionKinds(el),
+            len: t.length,
+            head: t.slice(0, 70).replace(/\s+/g, " "),
+          };
+        });
+      })(),
       bodyText: (document.body.innerText || "").length,
       scrollY: Math.round(window.scrollY),
       articles: articles.length,
@@ -775,6 +786,14 @@
           expanderText: (expanderTargets(el)[0] || {}).text || "",
           head: text.slice(0, 50).replace(/\s+/g, " "),
           buttons: expanderCandidates(el),
+          parents: (() => {
+            const out = [];
+            let cur = el.parentElement;
+            for (let i = 0; i < 4 && cur; i++, cur = cur.parentElement) {
+              out.push(`${cur.tagName.toLowerCase()}${cur.getAttribute("role") ? "[" + cur.getAttribute("role") + "]" : ""}`);
+            }
+            return out;
+          })(),
         };
       }),
     };
