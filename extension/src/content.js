@@ -19,6 +19,8 @@
     sent: new Map(),
     observer: null,
     harvestTimer: null,
+    expanded: new Set(),
+    blocked: new Set(),
   };
 
   // ---------- helpers ----------
@@ -107,14 +109,81 @@
     return out;
   }
 
-  // Never click post content or "see more" controls: any stray click can open a
-  // post overlay, which hides the feed and stalls the scan. If Facebook opens a
-  // dialog on its own, close it so scrolling can continue.
+  // Facebook hides the rest of a long post behind "See more"; the hidden text is
+  // not in the DOM until that control is pressed. Press it only inside a post
+  // body, never on links, photos or videos, and watch for the post overlay that
+  // a mis-hit would open. If an overlay appears it is closed at once and that
+  // post is never clicked again in this scan.
+  const EXPAND_LABEL =
+    /^(see more|see translation|daugiau|žr\. daugiau|rodyk daugiau|rodyti daugiau|versti|versti į lietuvių|see original)$/i;
+
+  function overlayOpen() {
+    return (
+      !!document.querySelector('div[role="dialog"]') || /\/posts\/|\/permalink\//.test(location.pathname)
+    );
+  }
+
   function closeOverlay() {
-    if (!document.querySelector('div[role="dialog"]')) return;
+    const dlg = document.querySelector('div[role="dialog"]');
+    if (!overlayOpen()) return false;
+    const close = dlg?.querySelector(
+      '[aria-label="Close"], [aria-label="Uždaryti"], [aria-label="Close dialog"]',
+    );
+    if (close) {
+      try {
+        close.click();
+      } catch {
+        /* ignore */
+      }
+    }
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
     );
+    return true;
+  }
+
+  function topArticles() {
+    const all = [...document.querySelectorAll('div[role="article"]')];
+    return all.filter((a) => !all.some((o) => o !== a && o.contains(a)));
+  }
+
+  function expanderIn(article) {
+    for (const el of article.querySelectorAll('div[role="button"], span[role="button"]')) {
+      const t = (el.textContent || "").trim();
+      if (!t || t.length > 24 || !EXPAND_LABEL.test(t)) continue;
+      if (el.closest('a[href]')) continue;
+      if (el.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
+      if (el.querySelector("img, video, a[href]")) continue;
+      return el;
+    }
+    return null;
+  }
+
+  async function fbExpand() {
+    let clicked = 0;
+    for (const article of topArticles()) {
+      if (clicked >= 6) break;
+      if (state.blocked.has(article) || state.expanded.has(article)) continue;
+      const btn = expanderIn(article);
+      if (!btn) continue;
+      try {
+        btn.click();
+      } catch {
+        continue;
+      }
+      clicked++;
+      await sleep(450);
+      if (overlayOpen()) {
+        closeOverlay();
+        await sleep(400);
+        if (overlayOpen()) closeOverlay();
+        if (overlayOpen()) state.blocked.add(article);
+        else state.expanded.add(article);
+      } else {
+        state.expanded.add(article);
+      }
+    }
+    return clicked;
   }
 
   function fbScroll() {
@@ -127,6 +196,7 @@
       match: () => fbIsGroup(),
       groupName: fbGroupName,
       harvest: fbHarvest,
+      expand: fbExpand,
       scroll: fbScroll,
     },
   ];
@@ -185,6 +255,8 @@
     state.cancelled = false;
     state.seen.clear();
     state.sent.clear();
+    state.expanded.clear();
+    state.blocked.clear();
 
     const startedAt = Date.now();
     let lastCount = 0;
@@ -211,6 +283,7 @@
       }
 
       closeOverlay();
+      if (ad.expand) await ad.expand();
       ad.scroll();
       await sleep(1200 + Math.random() * 1400);
 

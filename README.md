@@ -13,7 +13,9 @@ is stored in the extension.
    (any language: "2-room flat under 600 EUR near the centre, no agency"
    or "2 kambarių butas iki 600€, ne agentūra").
 2. The content script scrolls the feed and captures posts as they render. It
-   never clicks post content, so a post overlay can't stall the scan.
+   presses "See more" inside a post to reveal truncated text, but never clicks
+   links, photos or videos, and it closes any post overlay immediately if one
+   opens.
 3. Posts are stored in IndexedDB. The service worker batches them and asks the
    model which ones fit, with a one-line reason each.
 4. Matches show up live in the side panel. **Full view** opens a dashboard with
@@ -128,9 +130,10 @@ the model skips any post.
 ## Limitations
 
 - Facebook's DOM changes; selectors are isolated in `content.js`.
-- Comment capture is limited to comments already rendered on screen; the
-  scanner does not click "view more comments", because clicking can open an
-  overlay and stall the scan.
+- Expansion is limited to `See more` / `Daugiau` / `See translation` controls
+  inside a post body, at most 6 per pass. If one opens a post overlay, the scan
+  closes it, and that post is not clicked again during the scan. Comment
+  expanders are not pressed, so only comments already on screen are read.
 - Chrome throttles hidden tabs, so keep the scanning window visible. Putting
   scan tabs in their own window works well.
 - Facebook's ToS does not allow automated collection. This runs in your own
