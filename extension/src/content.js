@@ -338,6 +338,12 @@
     }
   }
 
+  // Longest common prefix is enough here: the text in front of the fold never
+  // changes, so whatever follows it is what the press added.
+  function insertion(after, prefixLen) {
+    return after.slice(prefixLen, prefixLen + 100).replace(/\s+/g, " ");
+  }
+
   async function fbExpand() {
     const d = state.diag || (state.diag = freshDiag());
     d.expandLog = d.expandLog || [];
@@ -392,8 +398,18 @@
       await sleep(250);
       clicked++;
 
-      const after = stripLabels(textOf(article)).length;
-      d.expandLog.push({ label: last.text, before, after, gain: after - before, how });
+      const afterText = stripLabels(textOf(article));
+      const after = afterText.length;
+      d.expandLog.push({
+        label: last.text,
+        before,
+        after,
+        gain: after - before,
+        how,
+        // The characters that appeared. Shows whether the post body grew or a
+        // comment under it did.
+        inserted: insertion(afterText, before),
+      });
       if (d.expandLog.length > 10) d.expandLog.shift();
 
       if (overlayOpen()) {

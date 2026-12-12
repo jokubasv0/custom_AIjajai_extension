@@ -175,6 +175,7 @@ function renderDiag(scan) {
     lines.push("expand clicks (before -> after):");
     for (const e of d.expandLog) {
       lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})${e.how ? `  via ${e.how}` : ""}`);
+      if (e.inserted) lines.push(`    added: ${e.inserted}`);
     }
   }
   if (d.stuck?.length) {
@@ -291,7 +292,7 @@ function renderScanTabs(scans, selectedId) {
 function renderResults(items, scanId) {
   const showAll = showAllEl.checked;
   const filtered = items
-    .filter((i) => i.status === "done")
+    .filter((i) => i.status === "done" || (showAll && i.status === "error"))
     .filter((i) => showAll || i.verdict?.fits)
     .sort((a, b) => {
       const pa = a.verdict?.price ?? Infinity;
@@ -331,7 +332,7 @@ function renderResults(items, scanId) {
           <div class="price">${price}</div>
           <div class="meta">${esc(meta)}</div>
         </div>
-        <div class="reason">${esc(v.reason || "")}</div>
+        <div class="reason">${esc(v.reason || item.error || "")}</div>
         <div class="snippet">${esc((item.text || "").replace(/\s+/g, " ").slice(0, 260))}</div>
         <div class="card-foot">
           <span>${esc(item.author || "")}</span>

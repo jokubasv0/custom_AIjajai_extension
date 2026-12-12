@@ -342,10 +342,24 @@ async function classifyBatch(scanId, items, settings) {
 
   if (!results.length) throw new Error("model returned no results");
 
-  await applyVerdicts(scanId, results);
+  // The model occasionally echoes a stale or mangled id. The prompt demands one
+  // result per listing in the same order, so fall back to the position instead
+  // of silently dropping the post.
+  const byId = new Map(items.map((i) => [String(i.postId), i]));
+  const used = new Set();
+  const aligned = [];
+  results.forEach((r, idx) => {
+    let item = byId.get(String(r?.id));
+    if (!item || used.has(item.key)) item = items[idx];
+    if (!item || used.has(item.key)) return;
+    used.add(item.key);
+    aligned.push({ ...r, id: item.postId });
+  });
+  if (!aligned.length) throw new Error("model results matched no post");
 
-  const got = new Set(results.map((r) => String(r.id)));
-  const missing = items.filter((i) => !got.has(String(i.postId)));
+  await applyVerdicts(scanId, aligned);
+
+  const missing = items.filter((i) => !used.has(i.key));
   if (missing.length) {
     await markItemsStatus(missing.map((i) => i.key), "pending", "model omitted this post");
   }
@@ -354,7 +368,7 @@ async function classifyBatch(scanId, items, settings) {
   if (fresh) {
     await saveScan({
       ...fresh,
-      classified: (fresh.classified || 0) + results.length,
+      classified: (fresh.classified || 0) + aligned.length,
       error: null,
       updatedAt: Date.now(),
     });
