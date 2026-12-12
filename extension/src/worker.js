@@ -6,6 +6,7 @@ import {
   countItems,
   countPending,
   getPending,
+  listScans,
   getItems,
   applyVerdicts,
   markItemsStatus,
@@ -276,7 +277,9 @@ async function onProgress(msg) {
     updatedAt: Date.now(),
   });
   const items = await getItems(scan.id);
+  const pending = await countPending(scan.id);
   report(scan, {
+    pending,
     diag: msg.diag || null,
     verdicts: items
       .filter((i) => i.status === "done" && i.verdict)
@@ -331,10 +334,19 @@ async function drain() {
     const settings = await getSettings();
     const batchSize = Number(settings.batch || 20);
 
+    // Serve the run the user is watching, not whichever scan happens to be
+    // oldest. A previous run that was stopped leaves its rows pending, and they
+    // used to take every slot forever.
+    const scans = await listScans();
+    const active =
+      scans.find((s) => s.status === "running") ||
+      [...scans].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+    const target = active?.id || null;
+
     // Bounded work per wake-up: the alarm re-runs us, and IndexedDB is the
     // source of truth, so an interrupted run loses nothing.
     for (let round = 0; round < 8; round++) {
-      const batch = await getPending(batchSize);
+      const batch = target ? await getPending(batchSize, target) : [];
       if (!batch.length) break;
 
       const scanId = batch[0].scanId;
@@ -362,7 +374,7 @@ async function drain() {
         if (parts.length === 1) break;
       }
     }
-    if (await countPending()) scheduleDrain();
+    if (await countPending(target)) scheduleDrain();
   } finally {
     draining = false;
   }
@@ -408,11 +420,17 @@ async function classifyBatch(scanId, items, settings) {
 
   const fresh = await getScan(scanId);
   if (fresh) {
+    const drain = fresh.diag?.drain || {};
     await saveScan({
       ...fresh,
       classified: (fresh.classified || 0) + aligned.length,
       error: null,
       updatedAt: Date.now(),
+      // A heartbeat, so a stalled queue is visible instead of guessed at.
+      diag: {
+        ...(fresh.diag || {}),
+        drain: { batches: (drain.batches || 0) + 1, lastAt: Date.now(), size: aligned.length },
+      },
     });
   }
 }

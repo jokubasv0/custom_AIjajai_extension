@@ -147,16 +147,28 @@ export async function countItems(scanId) {
   );
 }
 
-export async function getPending(limit = 20) {
+// Pending rows for one scan, oldest first. Without a scanId this looks at every
+// scan in the database, which is how the queue used to starve: leftover rows
+// from an abandoned run were always older than the run in progress.
+export async function getPending(limit = 20, scanId = null) {
   const db = await openDB();
-  const rows = await reqAsPromise(
-    db.transaction("items").objectStore("items").index("status").getAll("pending")
-  );
+  let rows;
+  if (scanId) {
+    rows = await reqAsPromise(
+      db.transaction("items").objectStore("items").index("scanId").getAll(scanId)
+    );
+    rows = rows.filter((i) => i.status === "pending");
+  } else {
+    rows = await reqAsPromise(
+      db.transaction("items").objectStore("items").index("status").getAll("pending")
+    );
+  }
   rows.sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
   return rows.slice(0, limit);
 }
 
-export async function countPending() {
+export async function countPending(scanId = null) {
+  if (scanId) return (await getPending(Infinity, scanId)).length;
   const db = await openDB();
   return reqAsPromise(
     db.transaction("items").objectStore("items").index("status").count("pending")
