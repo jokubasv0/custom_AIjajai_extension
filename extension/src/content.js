@@ -93,7 +93,16 @@
 
   function stripLabels(t) {
     return t
-      .replace(/(?:\s*(?:see more|see translation|daugiau|žr\. daugiau|versti))+\s*$/i, "")
+      // "View more comments" sits above the author line and used to become the
+      // post's author.
+      .replace(
+        /^\s*(?:(?:view more comments|view more replies|rodomi daugiau komentarų|žr\. daugiau komentarų|daugiau komentarų)\s*)+/i,
+        "",
+      )
+      .replace(
+        /(?:\s*(?:see more|see translation|daugiau|žr\. daugiau|versti|view more comments|view more replies))+\s*$/i,
+        "",
+      )
       .trim();
   }
 
@@ -332,15 +341,33 @@
     return node.parentElement;
   }
 
+  // The first comment marker inside a post: a button whose visible text is the
+  // single word Reply. Everything above it is the post's own body. Everything
+  // below belongs to a comment, and a comment has its own "See more" — pressing
+  // that one was what made every click open a comment instead of a post.
+  function firstCommentMarker(article) {
+    for (const b of article.querySelectorAll('[role="button"], [role="link"]')) {
+      const t = (b.textContent || "").trim();
+      if (/^(reply|atsakyti)$/i.test(t)) return b;
+    }
+    return null;
+  }
+
   function expanderTargets(article) {
     const out = [];
     const seen = new Set();
+    const marker = firstCommentMarker(article);
     const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const t = (n.nodeValue || "").trim();
       if (!t || t.length > 40 || !EXPAND_TEXT.test(t)) continue;
       const target = clickableFor(n);
       if (!target || seen.has(target)) continue;
+      // A control below the first Reply belongs to a comment.
+      if (marker && marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
+      // A control inside a nested comment article belongs to that comment.
+      const owner = target.closest('div[role="article"]');
+      if (owner && owner !== article && article.contains(owner)) continue;
       if (target.closest("a[href]")) continue;
       if (target.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
       if (target.querySelector("img, video, a[href]")) continue;
