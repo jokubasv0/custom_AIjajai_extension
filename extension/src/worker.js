@@ -35,6 +35,34 @@ function normText(t) {
   );
 }
 
+// Sends the live page report to a local collector, when one is running. Purely
+// a debugging aid: it never blocks the scan and failures are ignored.
+const REPORT_URL = "http://127.0.0.1:8787/report";
+
+function report(scan, extra = {}) {
+  try {
+    fetch(REPORT_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        at: Date.now(),
+        scan: {
+          id: scan?.id,
+          status: scan?.status,
+          seen: scan?.seen,
+          classified: scan?.classified,
+          error: scan?.error,
+          query: scan?.query,
+          criteria: scan?.criteria,
+        },
+        ...extra,
+      }),
+    }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+}
+
 async function knownTexts(scanId) {
   if (!textSeen.has(scanId)) {
     const items = await getItems(scanId);
@@ -247,6 +275,7 @@ async function onProgress(msg) {
     diag: { ...(scan.diag || {}), ...(msg.diag || {}) },
     updatedAt: Date.now(),
   });
+  report(scan, { diag: msg.diag || null });
   return { ok: true };
 }
 

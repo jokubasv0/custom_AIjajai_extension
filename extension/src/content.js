@@ -608,7 +608,13 @@
         type: "gs-progress",
         scanId: state.scanId,
         seen: state.seen.size,
-        diag: { ...(state.diag || freshDiag()), sent: state.sent.size, expanded: state.expanded.size, blocked: state.blocked.size },
+        diag: {
+          ...(state.diag || freshDiag()),
+          sent: state.sent.size,
+          expanded: state.expanded.size,
+          blocked: state.blocked.size,
+          live: liveReport(),
+        },
       });
     } catch {
       /* ignore */

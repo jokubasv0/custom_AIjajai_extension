@@ -14,7 +14,8 @@
   "host_permissions": [
     "https://www.facebook.com/*",
     "http://127.0.0.1:4096/*",
-    "http://localhost:4096/*"
+    "http://localhost:4096/*",
+    "http://127.0.0.1:8787/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
