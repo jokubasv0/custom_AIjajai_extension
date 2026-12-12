@@ -6,6 +6,7 @@ import {
   countItems,
   countPending,
   getPending,
+  getItems,
   applyVerdicts,
   markItemsStatus,
 } from "./db.js";
@@ -13,6 +14,42 @@ import { DEFAULT_SETTINGS, ask, parseJsonReply, testConnection } from "./opencod
 import { buildExtractPrompt, buildClassifyPrompt } from "./prompts.js";
 
 const ALARM = "gs-drain";
+const DRAIN_EVERY_MS = 10000;
+
+let drainTimer = null;
+
+// Classify on a short clock instead of waiting for a batch to fill up. The
+// alarm below is the fallback when the service worker gets suspended.
+// The group is full of identical copy-paste posts from different accounts.
+// Keep the first one so the result list is not swamped by the same text.
+const textSeen = new Map();
+
+function normText(t) {
+  return (
+    (t || "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/\s*(?:see more|see translation|daugiau|žr\. daugiau)\s*$/i, "")
+      .trim()
+      .slice(0, 300) || ""
+  );
+}
+
+async function knownTexts(scanId) {
+  if (!textSeen.has(scanId)) {
+    const items = await getItems(scanId);
+    textSeen.set(scanId, new Set(items.map((i) => normText(i.text))));
+  }
+  return textSeen.get(scanId);
+}
+
+function scheduleDrain(ms = DRAIN_EVERY_MS) {
+  if (drainTimer) return;
+  drainTimer = setTimeout(() => {
+    drainTimer = null;
+    drain().catch(() => {});
+  }, ms);
+}
 
 async function getSettings() {
   const { settings } = await chrome.storage.local.get("settings");
@@ -153,7 +190,16 @@ async function ingest(msg, sender) {
   if (!scan) return { ok: false, error: "unknown scan" };
   if (scan.status !== "running") return { ok: true };
 
-  const items = (msg.posts || []).map((p) => ({
+  const known = await knownTexts(msg.scanId);
+  const kept = [];
+  for (const p of msg.posts || []) {
+    const norm = normText(p.text);
+    if (!norm || known.has(norm)) continue;
+    known.add(norm);
+    kept.push(p);
+  }
+
+  const items = kept.map((p) => ({
     key: `${msg.scanId}:${p.postId}`,
     scanId: msg.scanId,
     postId: p.postId,
@@ -173,11 +219,7 @@ async function ingest(msg, sender) {
   const seen = await countItems(msg.scanId);
   await saveScan({ ...scan, seen, updatedAt: Date.now() });
 
-  const pending = await countPending();
-  const settings = await getSettings();
-  if (pending >= Number(settings.batch || 20)) {
-    drain().catch(() => {});
-  }
+  scheduleDrain();
   return { ok: true, seen };
 }
 
@@ -233,11 +275,6 @@ async function drain() {
       const batch = await getPending(batchSize);
       if (!batch.length) break;
 
-      // Wait for a full batch, unless the oldest item is already stale.
-      const oldest = batch[0]?.savedAt || 0;
-      const stale = Date.now() - oldest > 90000;
-      if (batch.length < batchSize && !stale) break;
-
       const scanId = batch[0].scanId;
       const slice = batch.filter((i) => i.scanId === scanId).slice(0, batchSize);
       try {
@@ -263,6 +300,7 @@ async function drain() {
         if (parts.length === 1) break;
       }
     }
+    if (await countPending()) scheduleDrain();
   } finally {
     draining = false;
   }

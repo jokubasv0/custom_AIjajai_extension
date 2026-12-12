@@ -49,6 +49,7 @@ Rules:
 - Do not invent missing data. reason - one short sentence.
 - Write reason in the same language as the user's request above.
 - Return exactly one result per listing, in the same order.
+- fits and agency must be JSON booleans (true or false), never strings.
 
 Return ONLY JSON:
 {"results":[{"id":"...","fits":false,"confidence":0.0,"price":null,"rooms":null,"district":null,"area":null,"contact":null,"agency":false,"reason":"..."}]}

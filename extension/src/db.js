@@ -163,6 +163,14 @@ export async function countPending() {
   );
 }
 
+// The model sometimes writes "false" as a string, and !!"false" is true.
+function bool(v) {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v !== 0;
+  if (typeof v === "string") return /^(true|yes|y|1|taip)$/i.test(v.trim());
+  return false;
+}
+
 export async function applyVerdicts(scanId, verdicts) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -176,14 +184,14 @@ export async function applyVerdicts(scanId, verdicts) {
         if (!item) return;
         item.status = "done";
         item.verdict = {
-          fits: !!v.fits,
+          fits: bool(v.fits),
           confidence: num(v.confidence),
           price: num(v.price),
           rooms: num(v.rooms),
           district: v.district ?? null,
           area: num(v.area),
           contact: v.contact ?? null,
-          agency: !!v.agency,
+          agency: bool(v.agency),
           reason: v.reason ?? "",
         };
         s.put(item);
