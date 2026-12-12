@@ -1,0 +1,298 @@
+// Service worker: owns scan lifecycle, storage writes and model calls.
+import {
+  saveScan,
+  getScan,
+  saveItems,
+  countItems,
+  countPending,
+  getPending,
+  applyVerdicts,
+  markItemsStatus,
+} from "./db.js";
+import { DEFAULT_SETTINGS, ask, parseJsonReply, testConnection } from "./opencode.js";
+import { buildExtractPrompt, buildClassifyPrompt } from "./prompts.js";
+
+const ALARM = "gs-drain";
+
+async function getSettings() {
+  const { settings } = await chrome.storage.local.get("settings");
+  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  chrome.alarms.create(ALARM, { periodInMinutes: 0.5 }).catch(() => {});
+});
+
+chrome.runtime.onStartup?.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== ALARM) return;
+  drain().catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const type = msg?.type;
+
+  if (type === "gs-start-scan") {
+    startScan(msg).then(sendResponse).catch((e) =>
+      sendResponse({ ok: false, error: String(e?.message || e) })
+    );
+    return true;
+  }
+
+  if (type === "gs-stop-scan") {
+    stopScan(msg).then(sendResponse).catch((e) =>
+      sendResponse({ ok: false, error: String(e?.message || e) })
+    );
+    return true;
+  }
+
+  if (type === "gs-ingest") {
+    ingest(msg, sender).then(sendResponse).catch((e) =>
+      sendResponse({ ok: false, error: String(e?.message || e) })
+    );
+    return true;
+  }
+
+  if (type === "gs-progress") {
+    onProgress(msg).then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (type === "gs-scan-done") {
+    onScanDone(msg).then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (type === "gs-scan-error") {
+    onScanError(msg).then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (type === "gs-test-server") {
+    testConnection(msg.settings || {})
+      .then((info) => sendResponse({ ok: true, info }))
+      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
+
+  if (type === "gs-drain-now") {
+    drain().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  return false;
+});
+
+// ---------- scan lifecycle ----------
+
+async function startScan({ tabId, url, query }) {
+  if (!query || !query.trim()) throw new Error("Query is empty");
+  if (!url || !/facebook\.com\/groups\//.test(url)) throw new Error("Open a Facebook group page");
+
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const scan = {
+    id: "scan_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    tabId,
+    groupUrl: url.split("?")[0],
+    groupName: (tab?.title || url).replace(/\s*\|\s*Facebook\s*$/, "").trim(),
+    query: query.trim(),
+    criteria: null,
+    status: "running",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    seen: 0,
+    classified: 0,
+    matched: 0,
+    error: null,
+    stopReason: null,
+  };
+  await saveScan(scan);
+
+  await ensureContentScript(tabId);
+
+  const res = await chrome.tabs.sendMessage(tabId, {
+    type: "gs-start",
+    scanId: scan.id,
+    query: scan.query,
+  });
+  if (!res?.ok) throw new Error("Content script did not respond");
+
+  // Criteria extraction is best-effort; scanning does not wait for it.
+  extractCriteria(scan).catch(() => {});
+  chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
+
+  return { ok: true, scan };
+}
+
+async function ensureContentScript(tabId) {
+  try {
+    const pong = await chrome.tabs.sendMessage(tabId, { type: "gs-ping" });
+    if (pong?.ok) return;
+  } catch {
+    /* not injected yet */
+  }
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["src/content.js"] });
+  await chrome.tabs.sendMessage(tabId, { type: "gs-ping" });
+}
+
+async function stopScan({ scanId, tabId }) {
+  const scan = await getScan(scanId);
+  if (!scan) throw new Error("Scan not found");
+  await chrome.tabs.sendMessage(tabId, { type: "gs-stop" }).catch(() => {});
+  await saveScan({ ...scan, status: "stopped", stopReason: "stopped", endedAt: Date.now() });
+  await drain();
+  return { ok: true };
+}
+
+async function ingest(msg, sender) {
+  const scan = await getScan(msg.scanId);
+  if (!scan) return { ok: false, error: "unknown scan" };
+  if (scan.status !== "running") return { ok: true };
+
+  const items = (msg.posts || []).map((p) => ({
+    key: `${msg.scanId}:${p.postId}`,
+    scanId: msg.scanId,
+    postId: p.postId,
+    author: p.author || null,
+    timeText: p.timeText || null,
+    text: p.text || "",
+    comments: p.comments || [],
+    images: p.images || [],
+    permalink: p.permalink || null,
+    savedAt: Date.now(),
+    status: "pending",
+    attempts: 0,
+    verdict: null,
+  }));
+
+  await saveItems(items);
+  const seen = await countItems(msg.scanId);
+  await saveScan({ ...scan, seen, updatedAt: Date.now() });
+
+  const pending = await countPending();
+  const settings = await getSettings();
+  if (pending >= Number(settings.batch || 20)) {
+    drain().catch(() => {});
+  }
+  return { ok: true, seen };
+}
+
+async function onProgress(msg) {
+  const scan = await getScan(msg.scanId);
+  if (!scan) return { ok: false };
+  await saveScan({ ...scan, seen: Math.max(scan.seen || 0, msg.seen || 0), updatedAt: Date.now() });
+  return { ok: true };
+}
+
+async function onScanDone(msg) {
+  const scan = await getScan(msg.scanId);
+  if (!scan) return { ok: false };
+  await saveScan({
+    ...scan,
+    status: scan.status === "stopped" ? "stopped" : "done",
+    stopReason: msg.reason || "done",
+    seen: Math.max(scan.seen || 0, msg.seen || 0),
+    endedAt: Date.now(),
+    updatedAt: Date.now(),
+  });
+  await drain();
+  return { ok: true };
+}
+
+async function onScanError(msg) {
+  const scan = await getScan(msg.scanId);
+  if (!scan) return { ok: false };
+  await saveScan({
+    ...scan,
+    status: "error",
+    error: msg.error || "unknown error",
+    endedAt: Date.now(),
+    updatedAt: Date.now(),
+  });
+  return { ok: true };
+}
+
+// ---------- classification ----------
+
+let draining = false;
+
+async function drain() {
+  if (draining) return;
+  draining = true;
+  try {
+    const settings = await getSettings();
+    const batchSize = Number(settings.batch || 20);
+
+    // Bounded work per wake-up: the alarm re-runs us, and IndexedDB is the
+    // source of truth, so an interrupted run loses nothing.
+    for (let round = 0; round < 8; round++) {
+      const batch = await getPending(batchSize);
+      if (!batch.length) break;
+
+      // Wait for a full batch, unless the oldest item is already stale.
+      const oldest = batch[0]?.savedAt || 0;
+      const stale = Date.now() - oldest > 90000;
+      if (batch.length < batchSize && !stale) break;
+
+      const scanId = batch[0].scanId;
+      const slice = batch.filter((i) => i.scanId === scanId).slice(0, batchSize);
+      try {
+        await classifyBatch(scanId, slice, settings);
+      } catch (e) {
+        const err = String(e?.message || e);
+        await markItemsStatus(slice.map((i) => i.key), "pending", err);
+        const scan = await getScan(scanId);
+        if (scan) await saveScan({ ...scan, error: err, updatedAt: Date.now() });
+        break;
+      }
+    }
+  } finally {
+    draining = false;
+  }
+}
+
+async function classifyBatch(scanId, items, settings) {
+  const scan = await getScan(scanId);
+  if (!scan) return;
+
+  const prompt = buildClassifyPrompt({
+    query: scan.query,
+    criteria: scan.criteria,
+    posts: items,
+  });
+
+  const { text } = await ask(settings, prompt, `gs-${scanId}`);
+  const parsed = parseJsonReply(text);
+  const results = Array.isArray(parsed?.results) ? parsed.results : [];
+
+  if (!results.length) throw new Error("model returned no results");
+
+  await applyVerdicts(scanId, results);
+
+  const got = new Set(results.map((r) => String(r.id)));
+  const missing = items.filter((i) => !got.has(String(i.postId)));
+  if (missing.length) {
+    await markItemsStatus(missing.map((i) => i.key), "pending", "model omitted this post");
+  }
+
+  const fresh = await getScan(scanId);
+  if (fresh) {
+    await saveScan({
+      ...fresh,
+      classified: (fresh.classified || 0) + results.length,
+      updatedAt: Date.now(),
+    });
+  }
+}
+
+async function extractCriteria(scan) {
+  const settings = await getSettings();
+  const { text } = await ask(settings, buildExtractPrompt(scan.query), "gs-criteria");
+  const criteria = parseJsonReply(text);
+  const fresh = await getScan(scan.id);
+  if (fresh) await saveScan({ ...fresh, criteria, updatedAt: Date.now() });
+}

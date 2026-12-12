@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="panel.css" />
+    <title>Group Scout</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="dot"></span>
+        Group Scout
+      </div>
+      <button id="settings" class="icon" title="Settings">&#9881;</button>
+    </header>
+
+    <main class="main">
+      <label class="label" for="query">What are you looking for?</label>
+      <textarea
+        id="query"
+        rows="3"
+        placeholder="e.g. 2-room flat under 600 EUR near the centre, no agency"
+      ></textarea>
+
+      <div class="actions">
+        <button id="scan" class="primary">Scan this group</button>
+        <button id="stop" class="ghost" disabled>Stop</button>
+        <button id="dashboard" class="ghost">Full view</button>
+      </div>
+
+      <div id="status" class="status">Checking...</div>
+      <div id="chips" class="chips"></div>
+      <div id="scans" class="scans"></div>
+
+      <div class="results-head">
+        <span id="count">0 results</span>
+        <label class="toggle"><input type="checkbox" id="showAll" /> show all</label>
+      </div>
+
+      <div id="results" class="results"></div>
+    </main>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

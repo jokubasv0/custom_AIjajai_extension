@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Group Scout",
+  "version": "0.1.0",
+  "description": "Scan a Facebook group feed against a free-text query and rank matches with an LLM.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "alarms", "tabs", "scripting", "sidePanel"],
+  "host_permissions": [
+    "https://www.facebook.com/*",
+    "http://127.0.0.1:4096/*",
+    "http://localhost:4096/*"
+  ],
+  "background": {
+    "service_worker": "src/worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/groups/*"],
+      "js": ["src/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "src/panel.html"
+  },
+  "options_page": "src/settings.html",
+  "action": {
+    "default_title": "Group Scout"
+  }
+}

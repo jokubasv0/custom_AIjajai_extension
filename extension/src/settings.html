@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Group Scout — settings</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #15171b; --bg-2: #1c1f25; --line: #2e333c;
+        --text: #e8eaee; --muted: #9aa1ad; --accent: #6ee7a8;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; padding: 28px; background: var(--bg); color: var(--text);
+        font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      .wrap { max-width: 640px; margin: 0 auto; }
+      h1 { font-size: 19px; margin: 0 0 6px; }
+      p.hint { color: var(--muted); font-size: 13px; margin: 0 0 22px; }
+      .field { margin-bottom: 14px; }
+      label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+      input {
+        width: 100%; padding: 9px 10px; border-radius: 8px; font: inherit;
+        border: 1px solid var(--line); background: var(--bg-2); color: var(--text);
+      }
+      input:focus { outline: none; border-color: #2f6b4c; }
+      .row { display: flex; gap: 10px; }
+      .row .field { flex: 1; }
+      .actions { display: flex; gap: 10px; margin-top: 20px; align-items: center; }
+      button {
+        font: inherit; padding: 9px 14px; border-radius: 8px; cursor: pointer;
+        border: 1px solid var(--line); background: #23272f; color: var(--text);
+      }
+      button.primary { background: var(--accent); color: #0d1a13; border-color: var(--accent); font-weight: 600; }
+      #status { font-size: 13px; color: var(--muted); }
+      #status.ok { color: var(--accent); }
+      #status.error { color: #ff8f8f; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Group Scout settings</h1>
+      <p class="hint">
+        Point this at your local <code>opencode serve</code> instance. It must be running while you use
+        the extension. The password is stored only in this browser profile, never in the repository.
+      </p>
+
+      <div class="field">
+        <label for="serverUrl">Server URL</label>
+        <input id="serverUrl" placeholder="http://127.0.0.1:4096" />
+      </div>
+
+      <div class="field">
+        <label for="password">Server password (OPENCODE_SERVER_PASSWORD)</label>
+        <input id="password" type="password" autocomplete="off" placeholder="your server password" />
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="provider">Model provider</label>
+          <input id="provider" placeholder="opencode-go" />
+        </div>
+        <div class="field">
+          <label for="model">Model</label>
+          <input id="model" placeholder="deepseek-v4.1-flash" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="batch">Posts per model call</label>
+        <input id="batch" type="number" min="5" max="60" />
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="save">Save</button>
+        <button id="test">Test connection</button>
+        <span id="status"></span>
+      </div>
+    </div>
+    <script type="module" src="settings.js"></script>
+  </body>
+</html>

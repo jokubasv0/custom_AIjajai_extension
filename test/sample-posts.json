@@ -1,0 +1,151 @@
+[
+  {
+    "postId": "t01",
+    "author": "Rasa K.",
+    "timeText": "2 val.",
+    "text": "Išnuomojamas 2 kambarių butas Žirmūnuose, 52 kv.m., 5 aukštas, 600€/mėn + komunaliniai. Baldais. Tel. 37061234567",
+    "comments": []
+  },
+  {
+    "postId": "t02",
+    "author": "Tomas V.",
+    "timeText": "3 val.",
+    "text": "Nuomoju 1 kambario butą Šnipiškėse, 380€. Yra baldai, galima nuo šios savaitės.",
+    "comments": []
+  },
+  {
+    "postId": "t03",
+    "author": "NT agentūra Vilnius",
+    "timeText": "4 val.",
+    "text": "2 kambarių butas Naujamiestyje, 750€/mėn. Brokerio mokestis 50% nuo pirmos nuomos. Registracija.",
+    "comments": []
+  },
+  {
+    "postId": "t04",
+    "author": "Ieva",
+    "timeText": "5 val.",
+    "text": "Sveiki, ieškau 2 kambarių buto iki 600€ Žirmūnuose arba Šnipiškėse, nuo sausio mėn. Gal kas turite?",
+    "comments": [
+      { "author": "Petras", "text": "Turiu 2 kambarių butą Šnipiškėse, 580€/mėn, 48 kv.m, be agentūros. Tel 37069998877" }
+    ]
+  },
+  {
+    "postId": "t05",
+    "author": "Auto skelbimai",
+    "timeText": "6 val.",
+    "text": "Parduodamas automobilis Audi A4, 2012 m., 2500€. Technikinė galioja.",
+    "comments": []
+  },
+  {
+    "postId": "t06",
+    "author": "Gintaras",
+    "timeText": "7 val.",
+    "text": "2 kambariai, 45 kv.m. Pašilaičiuose. 550 eurų per mėnesį, depozitas 2 mėn. Laisvas nuo gruodžio 20.",
+    "comments": []
+  },
+  {
+    "postId": "t07",
+    "author": "Milda M.",
+    "timeText": "8 val.",
+    "text": "Nuomojamas 1 kambario butas Skroblų g., 550€/mėn, 32 kv.m, 4 aukštas. Butas su baldais.",
+    "comments": []
+  },
+  {
+    "postId": "t08",
+    "author": "Karolis",
+    "timeText": "9 val.",
+    "text": "Ieškau kambario bendrabutyje arba nuomojuosi kambarį. Biudžetas iki 300€. Studentas, tvarkingas.",
+    "comments": [
+      { "author": "Asta", "text": "Turiu kambarį 3 kambarių bute Antakalnyje, 280€ + komunaliniai." }
+    ]
+  },
+  {
+    "postId": "t09",
+    "author": "Saulius",
+    "timeText": "10 val.",
+    "text": "2 kambarių butas Šnipiškėse, 62 kv.m., 3 aukštas, 620€/mėn. Yra virtuvė-balda, skalbimo mašina.",
+    "comments": []
+  },
+  {
+    "postId": "t10",
+    "author": "UAB Namai",
+    "timeText": "11 val.",
+    "text": "Nuomojame 2 kambarių butus Žirmūnuose, 590€/mėn. Administravimo mokestis 30€/mėn. Sutartis 12 mėn.",
+    "comments": []
+  },
+  {
+    "postId": "t11",
+    "author": "Darius",
+    "timeText": "12 val.",
+    "text": "Parduodamas 2 kambarių butas Žirmūnuose, 58 kv.m., 95 000€. Nuotraukos PM.",
+    "comments": []
+  },
+  {
+    "postId": "t12",
+    "author": "Eglė",
+    "timeText": "13 val.",
+    "text": "Sveiki! Ieškome 2-3 kambarių buto šeimai iki 700€, geriausia Šnipiškės arba Žirmūnai. Ilgalaikei nuomai.",
+    "comments": [
+      { "author": "Vytautas", "text": "Turiu 2 kambarių 54 kv.m. Žirmūnuose, 650€/mėn, be brokerio. 37065554433" },
+      { "author": "Justina", "text": "O gal 3 kambarių iki 700? Šnipiškėse, 690€." }
+    ]
+  },
+  {
+    "postId": "t13",
+    "author": "Airbnb Vilnius",
+    "timeText": "14 val.",
+    "text": "Trumpalaikė nuoma centre, 2 kambariai, 90€/para. Savaitgaliais. Ne ilgalaikė.",
+    "comments": []
+  },
+  {
+    "postId": "t14",
+    "author": "Monika",
+    "timeText": "15 val.",
+    "text": "Nuomoju 2 kambarių butą Fabijoniškėse, 500€/mėn + komunaliniai. 5 aukštas, liftas.",
+    "comments": []
+  },
+  {
+    "postId": "t15",
+    "author": "Romas",
+    "timeText": "16 val.",
+    "text": "2 kambarių butas, Žirmūnai, 50 kv.m., 600€. Skambinti 37061112222. Savininkas.",
+    "comments": []
+  },
+  {
+    "postId": "t16",
+    "author": "Neringa",
+    "timeText": "17 val.",
+    "text": "Ieškau buto iki 600 eurų. Gali būti 1-2 kambariai. Svarbu, kad būtų galima su augintiniu (katė).",
+    "comments": [
+      { "author": "Rūta", "text": "Turiu 2 kambarių Šnipiškėse, 600€, galima su augintiniais, 47 kv.m." }
+    ]
+  },
+  {
+    "postId": "t17",
+    "author": "Vilniaus butai",
+    "timeText": "18 val.",
+    "text": "Nuoma: 2 kambariai, Žirmūnai, 580€. Brokerio mokestis 300€ vienkartinis. Registracija galima.",
+    "comments": []
+  },
+  {
+    "postId": "t18",
+    "author": "Andrius",
+    "timeText": "19 val.",
+    "text": "2 kambarių butas Šnipiškėse, 55 kv.m., 650€/mėn, baldai, parkingas. Laisvas nuo vasario.",
+    "comments": []
+  },
+  {
+    "postId": "t19",
+    "author": "Lina",
+    "timeText": "20 val.",
+    "text": "Sveiki, ieškau 2 kambarių buto iki 600€, Šnipiškės arba Žirmūnai, ilgalaikė nuoma, be agentūrų.",
+    "comments": []
+  },
+  {
+    "postId": "t20",
+    "author": "Paulius",
+    "timeText": "21 val.",
+    "text": "Nuomojamas 3 kambarių butas Žirmūnuose, 72 kv.m., 750€/mėn. Idealiai tinka šeimai.",
+    "comments": []
+  }
+]
