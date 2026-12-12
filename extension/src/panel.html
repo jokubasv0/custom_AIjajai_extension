@@ -33,6 +33,15 @@
       <div id="chips" class="chips"></div>
       <div id="scans" class="scans"></div>
 
+      <details class="diag" id="diagBlock">
+        <summary>Diagnostics</summary>
+        <div class="diag-actions">
+          <button id="diagGrab" class="ghost">Read page</button>
+          <button id="diagCopy" class="ghost">Copy</button>
+        </div>
+        <pre id="diagText">No data yet. Run a scan, or press Read page.</pre>
+      </details>
+
       <div class="results-head">
         <span id="count">0 results</span>
         <label class="toggle"><input type="checkbox" id="showAll" /> show all</label>

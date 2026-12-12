@@ -215,9 +215,23 @@ async function ingest(msg, sender) {
     verdict: null,
   }));
 
-  await saveItems(items);
+  const added = await saveItems(items);
   const seen = await countItems(msg.scanId);
-  await saveScan({ ...scan, seen, updatedAt: Date.now() });
+  await saveScan({
+    ...scan,
+    seen,
+    updatedAt: Date.now(),
+    diag: {
+      ...(scan.diag || {}),
+      ingest: {
+        received: (msg.posts || []).length,
+        duplicates: (msg.posts || []).length - kept.length,
+        kept: kept.length,
+        saved: added,
+        seen,
+      },
+    },
+  });
 
   scheduleDrain();
   return { ok: true, seen };
@@ -226,7 +240,12 @@ async function ingest(msg, sender) {
 async function onProgress(msg) {
   const scan = await getScan(msg.scanId);
   if (!scan) return { ok: false };
-  await saveScan({ ...scan, seen: Math.max(scan.seen || 0, msg.seen || 0), updatedAt: Date.now() });
+  await saveScan({
+    ...scan,
+    seen: Math.max(scan.seen || 0, msg.seen || 0),
+    diag: { ...(scan.diag || {}), ...(msg.diag || {}) },
+    updatedAt: Date.now(),
+  });
   return { ok: true };
 }
 

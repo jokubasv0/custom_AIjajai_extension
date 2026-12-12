@@ -10,6 +10,7 @@ const scansEl = $("scans");
 const resultsEl = $("results");
 const countEl = $("count");
 const showAllEl = $("showAll");
+const diagTextEl = $("diagText");
 
 let selectedScanId = null;
 let draftTimer = null;
@@ -35,6 +36,8 @@ let rendering = false;
       chrome.storage.local.set({ draftQuery: queryEl.value });
     }, 400);
   });
+  $("diagGrab").addEventListener("click", grabPage);
+  $("diagCopy").addEventListener("click", copyDiag);
   chrome.tabs.onActivated.addListener(() => {
     lastSignature = "";
     render();
@@ -138,12 +141,60 @@ async function render() {
     }
 
     renderChips(selected || active);
+    renderDiag(selected || active);
     renderScanTabs(scans, selectedScanId);
 
     const items = selectedScanId ? await getItems(selectedScanId) : await getAllItems();
     renderResults(items, selectedScanId);
   } finally {
     rendering = false;
+  }
+}
+
+function renderDiag(scan) {
+  if (!scan) {
+    diagTextEl.textContent = "No scan selected. Press Read page to inspect the tab.";
+    return;
+  }
+  const d = scan.diag || {};
+  const ing = d.ingest || {};
+  const lines = [
+    `status    ${scan.status}  (seen ${scan.seen || 0}, checked ${scan.classified || 0})`,
+    `page      articles ${d.articles || 0}  posts ${d.posts || 0}  comments ${d.comments || 0}  wrappers ${d.containers || 0}  short ${d.short || 0}  sponsored ${d.sponsored || 0}`,
+    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}`,
+    `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,
+  ];
+  if (d.sample?.length) {
+    lines.push("first articles:");
+    for (const r of d.sample) {
+      lines.push(`  nested=${r.nested ? 1 : 0} kids=${r.kids} action=${r.action ? 1 : 0} len=${r.len}  ${r.head}`);
+    }
+  }
+  diagTextEl.textContent = lines.join("\n");
+}
+
+async function grabPage() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => (window.__aijajaiDiag ? window.__aijajaiDiag() : null),
+    });
+    diagTextEl.textContent = res?.result
+      ? JSON.stringify(res.result, null, 1)
+      : "No AIjajai content script on this tab. Reload the Facebook tab.";
+  } catch (e) {
+    diagTextEl.textContent = String(e?.message || e);
+  }
+}
+
+async function copyDiag() {
+  try {
+    await navigator.clipboard.writeText(diagTextEl.textContent || "");
+    diagTextEl.textContent += "\n\n(copied)";
+  } catch {
+    /* clipboard blocked */
   }
 }
 

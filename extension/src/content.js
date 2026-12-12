@@ -21,6 +21,7 @@
     harvestTimer: null,
     expanded: new Set(),
     blocked: new Set(),
+    diag: null,
   };
 
   // ---------- helpers ----------
@@ -77,20 +78,95 @@
       .trim();
   }
 
+  // A post has a Comment/Share row; a comment has Reply. Used to tell posts
+  // apart from comments and from the wrapper article Facebook sometimes puts
+  // around the whole feed.
+  // Share is the one action a comment never has, so it is a safer post marker
+  // than Comment: comment boxes also expose a "Comment as ..." label.
+  const ACTION_LABEL = /^(share|send|dalintis|siųsti|bendrinti)\b/i;
+
+  function hasActionBar(el) {
+    for (const b of el.querySelectorAll('div[role="button"], span[role="button"], [aria-label]')) {
+      const t = (b.getAttribute("aria-label") || "").trim() || labelOf(b);
+      if (t && ACTION_LABEL.test(t)) return true;
+    }
+    return false;
+  }
+
+  function freshDiag() {
+    return {
+      at: Date.now(),
+      articles: 0,
+      posts: 0,
+      comments: 0,
+      containers: 0,
+      short: 0,
+      sponsored: 0,
+      sample: [],
+    };
+  }
+
   function fbHarvest() {
     const out = [];
-    const articles = document.querySelectorAll('div[role="article"]');
+    const ids = new Set();
+    const d = state.diag || (state.diag = freshDiag());
+    Object.assign(d, { at: Date.now(), posts: 0, comments: 0, containers: 0, short: 0, sponsored: 0, sample: [] });
 
-    for (const el of articles) {
-      // Skip comment articles nested inside a post (they are read as part of the post text).
-      if (el.parentElement && el.parentElement.closest('div[role="article"]')) continue;
+    const articles = [...document.querySelectorAll('div[role="article"]')];
+    d.articles = articles.length;
 
+    const read = (el) => {
+      const nested = !!el.parentElement?.closest('div[role="article"]');
+      const kids = el.querySelectorAll('div[role="article"]').length;
+      const action = hasActionBar(el);
       const text = stripLabels((el.innerText || "").trim());
-      if (text.length < 12) continue;
-      // Matches Facebook's own "sponsored" markers in either UI language.
-      if (/^(sponsored|remiamas įrašas|pasiūlyta tau)/i.test(text)) continue;
+      return { el, nested, kids, action, text };
+    };
 
-      const comments = [...el.querySelectorAll('div[role="article"]')]
+    let rows = articles.map(read);
+
+    // Safety net: if the action row cannot be identified, fall back to the
+    // outermost articles that are not wrapping the whole feed.
+    if (rows.length && !rows.some((r) => r.action)) {
+      rows = rows.filter((r) => !r.nested && r.kids < 6);
+    }
+
+    for (const r of rows) {
+      const { el, nested, kids, action, text } = r;
+      const head = text.slice(0, 60).replace(/\s+/g, " ");
+      if (d.sample.length < 12) {
+        d.sample.push({ nested, kids, action, len: text.length, head });
+      }
+      if (text.length < 12) {
+        d.short++;
+        continue;
+      }
+      if (/^(sponsored|remiamas įrašas|pasiūlyta tau)/i.test(text)) {
+        d.sponsored++;
+        continue;
+      }
+      // A wrapper around several posts, or a comment inside a post.
+      if (!action && (kids >= 2 || nested)) {
+        if (kids >= 2) d.containers++;
+        else d.comments++;
+        continue;
+      }
+
+      const post = {
+        postId: postIdFor(el, text),
+        author: firstLine(text),
+        timeText: "",
+        text: text.slice(0, 6000),
+        comments: [],
+        images: [...el.querySelectorAll('img[src*="scontent"]')].slice(0, 4).map((i) => i.src),
+        permalink: permalinkFor(el),
+      };
+      if (!post.postId || ids.has(post.postId)) continue;
+      ids.add(post.postId);
+
+      const timeEl = el.querySelector("abbr, a[role=\"link\"] span");
+      post.timeText = (timeEl?.innerText || "").trim().slice(0, 30);
+      post.comments = [...el.querySelectorAll('div[role="article"]')]
         .map((c) => ({
           author: (c.querySelector('a[href*="/user/"], a[href*="/profile.php"]')?.innerText || "").trim(),
           text: stripLabels((c.innerText || "").trim()).slice(0, 900),
@@ -98,20 +174,8 @@
         .filter((c) => c.text.length > 2)
         .slice(0, 8);
 
-      const timeEl = el.querySelector("abbr, a[role=\"link\"] span");
-      const images = [...el.querySelectorAll('img[src*="scontent"]')]
-        .slice(0, 4)
-        .map((i) => i.src);
-
-      out.push({
-        postId: postIdFor(el, text),
-        author: firstLine(text),
-        timeText: (timeEl?.innerText || "").trim().slice(0, 30),
-        text: text.slice(0, 6000),
-        comments,
-        images,
-        permalink: permalinkFor(el),
-      });
+      d.posts++;
+      out.push(post);
     }
     return out;
   }
@@ -289,6 +353,7 @@
         type: "gs-progress",
         scanId: state.scanId,
         seen: state.seen.size,
+        diag: { ...(state.diag || freshDiag()), sent: state.sent.size, expanded: state.expanded.size, blocked: state.blocked.size },
       });
     } catch {
       /* ignore */
@@ -306,6 +371,7 @@
     state.sent.clear();
     state.expanded.clear();
     state.blocked.clear();
+    state.diag = freshDiag();
 
     const startedAt = Date.now();
     let lastCount = 0;
@@ -383,7 +449,42 @@
     state.running = false;
   }
 
+  // Reads the page as it is right now, without needing a scan running.
+  function liveReport() {
+    const articles = [...document.querySelectorAll('div[role="article"]')];
+    return {
+      articles: articles.length,
+      rows: articles.slice(0, 15).map((el, i) => {
+        const text = stripLabels((el.innerText || "").trim());
+        return {
+          i,
+          nested: !!el.parentElement?.closest('div[role="article"]'),
+          kids: el.querySelectorAll('div[role="article"]').length,
+          action: hasActionBar(el),
+          expander: !!expanderIn(el),
+          len: text.length,
+          head: text.slice(0, 50).replace(/\s+/g, " "),
+        };
+      }),
+    };
+  }
+
+  window.__aijajaiDiag = liveReport;
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "gs-diag") {
+      sendResponse({
+        url: location.href,
+        running: state.running,
+        seen: state.seen.size,
+        sent: state.sent.size,
+        expanded: state.expanded.size,
+        blocked: state.blocked.size,
+        diag: state.diag || freshDiag(),
+        now: liveReport(),
+      });
+      return false;
+    }
     if (msg?.type === "gs-ping") {
       sendResponse({ ok: true, url: location.href, group: fbGroupName(), supported: !!adapter() });
       return false;
