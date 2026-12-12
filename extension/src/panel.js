@@ -164,6 +164,13 @@ function renderDiag(scan) {
     `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}`,
     `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,
   ];
+  if (d.articles && !d.posts) {
+    lines.push(
+      d.short === d.articles
+        ? "hint: every article had no text. Close any open post (Escape) and restart the scan."
+        : "hint: no article passed the post test. Press Read page and paste the report.",
+    );
+  }
   if (d.sample?.length) {
     lines.push("first articles:");
     for (const r of d.sample) {

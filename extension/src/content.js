@@ -72,6 +72,15 @@
   }
 
   // Drop the expander labels Facebook leaves in the rendered text.
+  // innerText is empty for anything the browser is not painting, which happens
+  // while Facebook has the feed behind an open post overlay. textContent still
+  // holds the text there.
+  function textOf(el) {
+    const live = el.innerText || "";
+    if (live.trim()) return live.trim();
+    return (el.textContent || "").trim();
+  }
+
   function stripLabels(t) {
     return t
       .replace(/(?:\s*(?:see more|see translation|daugiau|žr\. daugiau|versti))+\s*$/i, "")
@@ -119,11 +128,22 @@
       const nested = !!el.parentElement?.closest('div[role="article"]');
       const kids = el.querySelectorAll('div[role="article"]').length;
       const action = hasActionBar(el);
-      const text = stripLabels((el.innerText || "").trim());
+      const text = stripLabels(textOf(el));
       return { el, nested, kids, action, text };
     };
 
     let rows = articles.map(read);
+
+    // Some layouts drop role=article entirely. Read the feed's own children.
+    if (!rows.length) {
+      const feed = document.querySelector('div[role="feed"]');
+      const kids = feed ? [...feed.children] : [];
+      rows = kids
+        .map((el) => ({ el, nested: false, kids: el.querySelectorAll('div[role="article"]').length, action: hasActionBar(el), text: stripLabels(textOf(el)) }))
+        .filter((r) => r.text.length > 40);
+      d.articles = rows.length;
+      d.feedFallback = true;
+    }
 
     // Safety net: if the action row cannot be identified, fall back to the
     // outermost articles that are not wrapping the whole feed.
@@ -169,7 +189,7 @@
       post.comments = [...el.querySelectorAll('div[role="article"]')]
         .map((c) => ({
           author: (c.querySelector('a[href*="/user/"], a[href*="/profile.php"]')?.innerText || "").trim(),
-          text: stripLabels((c.innerText || "").trim()).slice(0, 900),
+          text: stripLabels(textOf(c)).slice(0, 900),
         }))
         .filter((c) => c.text.length > 2)
         .slice(0, 8);
@@ -372,6 +392,10 @@
     state.expanded.clear();
     state.blocked.clear();
     state.diag = freshDiag();
+    // Start from the top: a scan launched at the bottom of the feed sees only
+    // the tail and looks like it captured nothing.
+    window.scrollTo({ top: 0, behavior: "instant" });
+    closeOverlay();
 
     const startedAt = Date.now();
     let lastCount = 0;
@@ -453,9 +477,15 @@
   function liveReport() {
     const articles = [...document.querySelectorAll('div[role="article"]')];
     return {
+      url: location.href,
+      visibility: document.visibilityState,
+      dialogs: document.querySelectorAll('div[role="dialog"]').length,
+      feed: !!document.querySelector('div[role="feed"]'),
+      bodyText: (document.body.innerText || "").length,
+      scrollY: Math.round(window.scrollY),
       articles: articles.length,
       rows: articles.slice(0, 15).map((el, i) => {
-        const text = stripLabels((el.innerText || "").trim());
+        const text = stripLabels(textOf(el));
         return {
           i,
           nested: !!el.parentElement?.closest('div[role="article"]'),
