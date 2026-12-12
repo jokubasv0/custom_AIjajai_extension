@@ -1,60 +1,71 @@
-// All model instructions live here. Edit these when tuning behaviour.
-// The extension UI is English, but the model handles posts and queries in any
-// language; `reason` is returned in the language of the user's query.
+// All model instructions live here. Nothing assumes what is being searched for:
+// the person's words and the group itself decide that.
 
-export function buildExtractPrompt(query) {
-  return `A user is looking for listings. Their description:
+export function buildExtractPrompt({ query, groupName } = {}) {
+  return `A person is searching in a Facebook group${groupName ? ` called "${groupName}"` : ""}.
+
+Their words:
 """
-${query}
+${query || ""}
 """
 
-Extract the search criteria. Return ONLY JSON, no other text:
-{"rooms":null,"roomsMin":null,"roomsMax":null,"priceMax":null,"priceMin":null,"currency":"EUR","districts":[],"mustExclude":[],"noAgency":false,"keywords":[],"summary":""}
+Work out what they are after the way a friend would, using both their words and the group itself.
+
+Return ONLY JSON:
+{"subject":"what they want, a few words","kind":"rent","currency":"EUR","priceMax":null,"priceMin":null,"per":null,"places":[],"mustExclude":[],"noAgency":false,"keywords":[],"details":{},"summary":"one sentence"}
 
 Rules:
-- Use null when a criterion was not stated. Do not guess.
-- Room counts are exact: "2 rooms" or "two rooms" means rooms 2, roomsMin 2, roomsMax 2. Use a range only when the user says "up to", "at least", "1-2" or similar. The words "no more than 600 eur" apply to the price, never to the rooms.
-- districts - place names only (neighbourhoods, cities).
-- mustExclude - things the user explicitly does not want (e.g. "agency", "shared room").
-- noAgency - true only if the user explicitly rejects agency/broker listings.
-- summary - one short sentence describing what the user wants.`;
+- subject: the thing itself, in the language of the query, e.g. "2-room flat", "child bike", "office space".
+- kind: the transaction or type in your own one or two words (rent, sale, job, service, giveaway...). Not from a fixed list.
+- Use the group to fill in what was left unsaid. In a group about renting flats, "2 rooms" means a rental flat; in a group about used phones, "256GB" means a phone.
+- Counts are exact: "2 rooms" means exactly two; use a range only when they say "up to", "at least" or "1-2". A phrase like "no more than 600" applies to the price, never to a count.
+- priceMax, priceMin: numbers only, taken from what they said.
+- per: "month", "night", "total" and so on when stated or clearly implied, otherwise null.
+- places: place names only (neighbourhoods, cities, regions).
+- details: every other stated requirement as short lowercase English keys, e.g. {"rooms":2}, {"year":2015}, {"size":"60 m2"}. Empty object when nothing else was stated.
+- mustExclude: what they explicitly reject. noAgency is true only when they reject agents or brokers.
+- Never invent a requirement. Use null or an empty list when it was not said.`;
 }
 
-export function buildClassifyPrompt({ query, criteria, posts }) {
+export function buildClassifyPrompt({ query, criteria, posts, groupName } = {}) {
   // Short keys and numbers keep the reply small: generation time is reply
-  // length, and this reply is one line per listing.
-  const compact = posts.map((p, i) => ({
+  // length, and this reply is one line per post.
+  const compact = (posts || []).map((p, i) => ({
     n: i + 1,
     text: (p.text || "").slice(0, 1400),
     comments: (p.comments || []).slice(0, 3).map((c) => (c.text || "").slice(0, 400)).filter(Boolean),
   }));
 
-  return `You judge rental listings for one renter. Use only the text given.
+  return `You screen posts from a Facebook group${groupName ? ` called "${groupName}"` : ""} for one person.
 
-The renter wants:
+They said:
 """
-${query}
+${query || ""}
 """
 
-Criteria:
+What that means:
 ${JSON.stringify(criteria || {})}
 
-Return JSON only, one object per listing, in the order given:
-{"results":[{"n":1,"f":true,"p":550,"r":2,"d":"Pašilaičiai","s":"..."},{"n":2,"f":false,"w":"3 rooms, over budget"}]}
+Return JSON only, one object per post, in the order given:
+{"results":[{"n":1,"f":true,"p":550,"per":"month","d":"Pašilaičiai","x":{"rooms":2,"area":54},"s":"..."},{"n":2,"f":false,"w":"3 rooms, over budget"}]}
 
 Fields:
-- n: the listing number from the input.
-- f: true when it satisfies every criterion, otherwise false.
-- w: only when f is false - at most 10 words saying what disqualifies it.
-- p, r, d: price in EUR per month, rooms, district - only when stated, otherwise omit.
-- s: only when f is true - at most 3 short sentences describing this flat for the renter: rooms, price, area, district, floor, condition, what is included, who to contact. Plain description, no ad language, no opinions, no markdown.
+- n: the post number from the input.
+- f: true when the post offers what the person wants and meets every limit they gave.
+- w: only when f is false - at most 10 words on what disqualifies it.
+- p: the price as a number, only when the post states one.
+- per: what that price covers when stated ("month", "total", "night").
+- d: the place named in the post, if any.
+- x: other stated facts as {"key": value} with short lowercase English keys, e.g. {"rooms":2}, {"area":54}, {"year":2015}. Only facts written in the text.
+- s: only when f is true - at most 3 short sentences describing the offer plainly for the person: what it is, the numbers that matter, place, condition, what is included, how to reach them. No ad language, no opinions, no markdown.
 
 Rules:
-- Rooms must match exactly. "2 rooms" means two, unless the renter said "up to", "at least", "2+" or a range.
-- Details may be in the post or in the comments; check both.
+- Read the request like a person: a limit is a limit ("up to 600" is a maximum), a count is exact unless they said otherwise.
+- If the group is about one kind of thing, assume that kind even when the person did not name it.
+- Details may be in the post or in the comments; read both.
 - A missing price alone does not disqualify.
-- Never invent a number. No other keys, no text outside the JSON.
+- Judge only what the post says. Never invent numbers, never add keys, no text outside the JSON.
 
-Listings:
+Posts:
 ${JSON.stringify(compact)}`;
 }

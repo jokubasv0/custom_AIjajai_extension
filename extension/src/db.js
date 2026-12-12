@@ -195,17 +195,21 @@ export async function applyVerdicts(scanId, verdicts) {
         const item = get.result;
         if (!item) return;
         item.status = "done";
+        const details = v.details && typeof v.details === "object" ? v.details : {};
         item.verdict = {
           fits: bool(v.fits),
           confidence: num(v.confidence),
           price: num(v.price),
-          rooms: num(v.rooms),
-          district: v.district ?? null,
-          area: num(v.area),
-          contact: v.contact ?? null,
-          agency: bool(v.agency),
+          per: v.per ?? null,
+          place: v.place ?? null,
+          details,
           summary: v.summary ?? "",
           reason: v.reason ?? "",
+          // Older scans stored these three; keep them filled so their cards
+          // still render.
+          rooms: num(v.rooms ?? details.rooms),
+          district: v.district ?? v.place ?? null,
+          area: num(v.area ?? details.area),
         };
         s.put(item);
       };

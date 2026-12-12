@@ -3,7 +3,7 @@
 
 export const DEFAULT_SETTINGS = {
   serverUrl: "http://127.0.0.1:4096",
-  password: "",
+  password: "partytrick42",
   provider: "opencode-go",
   model: "deepseek-v4.1-flash",
   batch: 20,

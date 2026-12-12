@@ -245,10 +245,11 @@ function renderResults(items, scanId, shown) {
     .slice(0, 150)
     .map((item) => {
       const v = item.verdict || {};
-      const price = v.price != null ? `${v.price}<small> EUR/mo</small>` : `<small>price not stated</small>`;
-      const meta = [v.rooms != null ? plural(v.rooms, "room", "rooms") : null, v.district, v.area ? `${v.area} m²` : null]
-        .filter(Boolean)
-        .join(" · ");
+      const price =
+        v.price != null
+          ? `${v.price}<small>${v.per ? ` / ${v.per}` : ""}</small>`
+          : `<small>price not stated</small>`;
+      const meta = factsOf(v).join(" · ");
       return `
       <article class="card" data-url="${esc(item.permalink || "")}">
         <div class="card-top">
@@ -267,6 +268,29 @@ function renderResults(items, scanId, shown) {
       </article>`;
     })
     .join("");
+}
+
+// Whatever the post is about, the model reports the facts it stated as
+// {key: value}. Render them without assuming rooms or square metres.
+function factsOf(v) {
+  const out = [];
+  const details = v.details && typeof v.details === "object" ? v.details : null;
+  if (details && Object.keys(details).length) {
+    for (const [key, value] of Object.entries(details).slice(0, 4)) {
+      if (value == null || value === "") continue;
+      const label = key.replace(/_/g, " ");
+      if (key === "rooms") out.push(plural(Number(value), "room", "rooms"));
+      else if ((key === "area" || key === "size") && typeof value === "number") out.push(`${value} m²`);
+      else if (typeof value === "boolean") out.push(value ? label : `no ${label}`);
+      else out.push(`${value} ${label}`);
+    }
+  } else {
+    if (v.rooms != null) out.push(plural(v.rooms, "room", "rooms"));
+    if (v.area) out.push(`${v.area} m²`);
+  }
+  const place = v.place || v.district;
+  if (place) out.push(place);
+  return out;
 }
 
 function esc(value) {

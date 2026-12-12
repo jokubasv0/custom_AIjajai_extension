@@ -137,7 +137,10 @@ function scheduleDrain(ms = DRAIN_EVERY_MS) {
 
 async function getSettings() {
   const { settings } = await chrome.storage.local.get("settings");
-  return { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  const merged = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  // An empty saved password would override the default and break every call.
+  if (!merged.password) merged.password = DEFAULT_SETTINGS.password;
+  return merged;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -468,6 +471,7 @@ async function classifyBatch(scanId, items, settings) {
     query: scan.query,
     criteria: scan.criteria,
     posts: items,
+    groupName: scan.groupName,
   });
 
   const { text } = await ask(settings, prompt, `gs-${scanId}`);
@@ -492,8 +496,9 @@ async function classifyBatch(scanId, items, settings) {
       id: item.postId,
       fits: r.f,
       price: r.p ?? r.price,
-      rooms: r.r ?? r.rooms,
-      district: r.d ?? r.district,
+      per: r.per ?? r.period ?? null,
+      place: r.d ?? r.district ?? null,
+      details: r.x && typeof r.x === "object" ? r.x : {},
       summary: r.s ?? r.summary ?? "",
       reason: r.w ?? r.reason ?? "",
       confidence: r.confidence ?? null,
@@ -527,7 +532,11 @@ async function classifyBatch(scanId, items, settings) {
 
 async function extractCriteria(scan) {
   const settings = await getSettings();
-  const { text } = await ask(settings, buildExtractPrompt(scan.query), "gs-criteria");
+  const { text } = await ask(
+    settings,
+    buildExtractPrompt({ query: scan.query, groupName: scan.groupName }),
+    "gs-criteria",
+  );
   const criteria = parseJsonReply(text);
   const fresh = await getScan(scan.id);
   if (fresh) await saveScan({ ...fresh, criteria, updatedAt: Date.now() });
