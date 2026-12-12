@@ -64,6 +64,26 @@ function report(scan, extra = {}) {
   }
 }
 
+async function snapshot(scanId, diag = null) {
+  const scan = await getScan(scanId);
+  if (!scan) return;
+  const items = await getItems(scan.id);
+  report(scan, {
+    diag: diag || scan.diag || null,
+    pending: await countPending(scan.id),
+    verdicts: items
+      .filter((i) => i.status === "done" && i.verdict)
+      .map((i) => ({
+        id: i.postId,
+        fits: i.verdict.fits,
+        price: i.verdict.price,
+        rooms: i.verdict.rooms,
+        reason: i.verdict.reason,
+        head: (i.text || "").replace(/\s+/g, " ").slice(0, 90),
+      })),
+  });
+}
+
 async function knownTexts(scanId) {
   if (!textSeen.has(scanId)) {
     const items = await getItems(scanId);
@@ -376,6 +396,7 @@ async function drain() {
         if (scan) await saveScan({ ...scan, error: lastErr, updatedAt: Date.now() });
         if (parts.length === 1) break;
       }
+      if (target) await snapshot(target).catch(() => {});
     }
     if (await countPending(target)) scheduleDrain();
   } finally {
