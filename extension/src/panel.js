@@ -165,6 +165,10 @@ function renderDiag(scan) {
     `comments  read ${d.foundComments ?? 0}`,
     `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,
   ];
+  if (d.sentSample?.length) {
+    lines.push("last posts sent to the model:");
+    for (const p of d.sentSample) lines.push(`  [${p.len}] ${p.text}`);
+  }
   if (d.expandLog?.length) {
     lines.push("expand clicks (before -> after):");
     for (const e of d.expandLog) lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})`);

@@ -228,7 +228,7 @@ async function ingest(msg, sender) {
         received: (scan.diag?.ingest?.received || 0) + (msg.posts || []).length,
         duplicates: (scan.diag?.ingest?.duplicates || 0) + ((msg.posts || []).length - kept.length),
         kept: (scan.diag?.ingest?.kept || 0) + kept.length,
-        saved: (scan.diag?.ingest?.saved || 0) + added,
+        saved: seen,
         seen,
       },
     },

@@ -375,6 +375,12 @@
       batch.push(post);
     }
     if (!batch.length) return;
+    const d = state.diag || (state.diag = freshDiag());
+    d.sentSample = batch.slice(0, 3).map((p) => ({
+      id: p.postId,
+      len: (p.text || "").length,
+      text: (p.text || "").replace(/\s+/g, " ").slice(0, 220),
+    }));
     try {
       await chrome.runtime.sendMessage({ type: "gs-ingest", scanId: state.scanId, posts: batch });
     } catch {
