@@ -264,11 +264,8 @@ button:disabled {
 .snippet {
   margin-top: 6px;
   font-size: 11.5px;
+  line-height: 1.5;
   color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .card-foot {
@@ -322,21 +319,6 @@ button:disabled {
   color: var(--muted);
 }
 
-.snippet.full {
-  display: block;
-  -webkit-line-clamp: unset;
-  color: var(--text);
-  white-space: pre-wrap;
-}
-
-.link {
-  background: none;
-  border: 0;
-  padding: 4px 0 0;
-  color: var(--accent);
-  font-size: 11.5px;
-  cursor: pointer;
-}
 
 .open {
   color: var(--accent);

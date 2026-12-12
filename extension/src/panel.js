@@ -249,7 +249,6 @@ function renderResults(items, scanId, shown) {
       const meta = [v.rooms != null ? plural(v.rooms, "room", "rooms") : null, v.district, v.area ? `${v.area} m²` : null]
         .filter(Boolean)
         .join(" · ");
-      const full = (item.text || "").replace(/\s+/g, " ");
       return `
       <article class="card" data-url="${esc(item.permalink || "")}">
         <div class="card-top">
@@ -257,9 +256,7 @@ function renderResults(items, scanId, shown) {
           <div class="meta">${esc(meta)}</div>
         </div>
         ${!v.fits && v.reason ? `<div class="reason">${esc(v.reason)}</div>` : ""}
-        <div class="snippet">${esc(v.summary || full.slice(0, 240))}</div>
-        <div class="snippet full" hidden>${esc(full)}</div>
-        ${full.length > 60 ? `<button class="link more">Show the whole post</button>` : ""}
+        ${v.summary ? `<div class="snippet">${esc(v.summary)}</div>` : ""}
         <div class="card-foot">
           <span>${esc(item.author || "From the group feed")}</span>
           <span>
@@ -270,19 +267,6 @@ function renderResults(items, scanId, shown) {
       </article>`;
     })
     .join("");
-
-  resultsEl.querySelectorAll(".card").forEach((card) => {
-    const more = card.querySelector(".more");
-    if (!more) return;
-    more.addEventListener("click", () => {
-      const short = card.querySelector(".snippet:not(.full)");
-      const full = card.querySelector(".snippet.full");
-      const open = full.hidden;
-      full.hidden = !open;
-      short.hidden = open;
-      more.textContent = open ? "Show less" : "Show the whole post";
-    });
-  });
 }
 
 function esc(value) {
