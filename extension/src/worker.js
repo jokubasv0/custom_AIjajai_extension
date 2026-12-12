@@ -224,10 +224,11 @@ async function ingest(msg, sender) {
     diag: {
       ...(scan.diag || {}),
       ingest: {
-        received: (msg.posts || []).length,
-        duplicates: (msg.posts || []).length - kept.length,
-        kept: kept.length,
-        saved: added,
+        batches: (scan.diag?.ingest?.batches || 0) + 1,
+        received: (scan.diag?.ingest?.received || 0) + (msg.posts || []).length,
+        duplicates: (scan.diag?.ingest?.duplicates || 0) + ((msg.posts || []).length - kept.length),
+        kept: (scan.diag?.ingest?.kept || 0) + kept.length,
+        saved: (scan.diag?.ingest?.saved || 0) + added,
         seen,
       },
     },

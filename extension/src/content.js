@@ -186,13 +186,15 @@
 
       const timeEl = el.querySelector("abbr, a[role=\"link\"] span");
       post.timeText = (timeEl?.innerText || "").trim().slice(0, 30);
-      post.comments = [...el.querySelectorAll('div[role="article"]')]
+      const byLabel = [...el.querySelectorAll('[aria-label^="Comment by"], [aria-label^="Komentaras"]')];
+      post.comments = (byLabel.length ? byLabel : [...el.querySelectorAll('div[role="article"]')])
         .map((c) => ({
           author: (c.querySelector('a[href*="/user/"], a[href*="/profile.php"]')?.innerText || "").trim(),
           text: stripLabels(textOf(c)).slice(0, 900),
         }))
         .filter((c) => c.text.length > 2)
         .slice(0, 8);
+      d.foundComments = (d.foundComments || 0) + post.comments.length;
 
       d.posts++;
       out.push(post);
@@ -207,8 +209,10 @@
   // post is never clicked again in this scan.
   // Facebook renders the control label twice for screen readers, so the raw
   // text can be "See moreSee more". Match the start and ignore the tail.
+  // Facebook often renders the control as "… See more", with the ellipsis
+  // inside the same clickable element.
   const EXPAND_LABEL =
-    /^(see more|see translation|see original|show more|daugiau|žr\. daugiau|rodyk daugiau|rodyti daugiau|matyti daugiau|versti|versti į lietuvių)\b/i;
+    /^(see more|see translation|see original|show more|daugiau|žr\. daugiau|rodyk daugiau|rodyti daugiau|matyti daugiau|skaityti daugiau|versti|versti į lietuvių)\b/i;
 
   function overlayOpen() {
     return (
@@ -254,7 +258,7 @@
       'div[role="button"], span[role="button"], div[tabindex="0"], span[tabindex="0"]',
     );
     for (const el of nodes) {
-      const t = labelOf(el);
+      const t = labelOf(el).replace(/^[.…»\s]+/, "");
       if (!t || t.length > 40 || !EXPAND_LABEL.test(t)) continue;
       if (el.closest('a[href]')) continue;
       if (el.closest("video, [aria-label*='Photo'], [aria-label*='Nuotrauka']")) continue;
@@ -271,6 +275,8 @@
       if (state.blocked.has(article) || state.expanded.has(article)) continue;
       const btn = expanderIn(article);
       if (!btn) continue;
+      const label = labelOf(btn).slice(0, 24);
+      const before = stripLabels(textOf(article)).length;
       try {
         btn.click();
       } catch {
@@ -278,15 +284,25 @@
       }
       clicked++;
       await sleep(600);
+      const after = stripLabels(textOf(article)).length;
+      const d = state.diag || (state.diag = freshDiag());
+      d.expandLog = d.expandLog || [];
+      d.expandLog.push({ label, before, after, gain: after - before });
+      if (d.expandLog.length > 8) d.expandLog.shift();
       if (overlayOpen()) {
         closeOverlay();
         await sleep(400);
         if (overlayOpen()) closeOverlay();
         if (overlayOpen()) state.blocked.add(article);
         else state.expanded.add(article);
-      } else {
+      } else if (after > before || !expanderIn(article)) {
+        // Only trust the click when the text grew or the control disappeared.
         state.expanded.add(article);
       }
+    }
+    {
+      const d = state.diag || (state.diag = freshDiag());
+      d.truncated = topArticles().filter((a) => expanderIn(a)).length;
     }
     if (!clicked) {
       const n = topArticles().length;

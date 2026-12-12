@@ -161,9 +161,14 @@ function renderDiag(scan) {
   const lines = [
     `status    ${scan.status}  (seen ${scan.seen || 0}, checked ${scan.classified || 0})`,
     `page      articles ${d.articles || 0}  posts ${d.posts || 0}  comments ${d.comments || 0}  wrappers ${d.containers || 0}  short ${d.short || 0}  sponsored ${d.sponsored || 0}`,
-    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}`,
+    `sent      ${d.sent || 0}  expanded ${d.expanded || 0}  blocked ${d.blocked || 0}  still truncated ${d.truncated ?? "-"}`,
+    `comments  read ${d.foundComments ?? 0}`,
     `ingest    received ${ing.received ?? "-"}  duplicates ${ing.duplicates ?? "-"}  kept ${ing.kept ?? "-"}  new rows ${ing.saved ?? "-"}`,
   ];
+  if (d.expandLog?.length) {
+    lines.push("expand clicks (before -> after):");
+    for (const e of d.expandLog) lines.push(`  "${e.label}" ${e.before} -> ${e.after} (+${e.gain})`);
+  }
   if (d.articles && !d.posts) {
     lines.push(
       d.short === d.articles
